@@ -24,8 +24,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Памятка «почему так» в Markdown; файл лежит в UI.Common; Resource= сохраняет логическое имя для pack://application:,,,/Texts/memo.md -->
-    <Resource Include="..\LlmScanHelper.UI.Common\Texts\memo.md" Resource="Texts/memo.md" />
+    <!-- Памятка «почему так» в Markdown; файл лежит в UI.Common; Link= задаёт логическое имя для pack://application:,,,/Texts/memo.md -->
+    <Resource Include="..\LlmScanHelper.UI.Common\Texts\memo.md" Link="Texts/memo.md" />
     <!-- Иконка окна (exe-иконка — через ApplicationIcon) -->
     <Resource Include="Assets\app-icon.png" />
     <!-- Иконки кнопок заголовка (шестерёнка / «!») -->
