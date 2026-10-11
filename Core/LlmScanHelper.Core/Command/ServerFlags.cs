@@ -1,0 +1,207 @@
+namespace LlmScanHelper.Models.Command
+{
+  /// <summary>
+  /// Имена флагов llama-server, которые проект эмитит или начнёт эмитировать.
+  /// Единственный источник значений — вывод `llama-server --help`, 0.4.1-dev / commit b49650adb;
+  /// каждое значение скопировано побайтово (включая дефисы). Длинное имя и короткий алиас —
+  /// отдельные константы, чтобы S2 эмитил флаги, не дублируя строковые литералы в коде.
+  /// </summary>
+  public static class ServerFlags
+  {
+    // ── Модель и сервер ────────────────────────────────────────────────
+    /// <summary>Путь к модели (проект эмитит короткий алиас -m).</summary>
+    public const string Model = "--model";
+    /// <summary>Короткий алиас --model.</summary>
+    public const string ModelShort = "-m";
+    /// <summary>Алиас модели для API.</summary>
+    public const string Alias = "--alias";
+    /// <summary>Путь к мультимодальному проектору.</summary>
+    public const string Mmproj = "--mmproj";
+    /// <summary>Адрес прослушивания.</summary>
+    public const string Host = "--host";
+    /// <summary>Порт прослушивания (default: 8080).</summary>
+    public const string Port = "--port";
+    /// <summary>Таймаут чтения/записи в секундах.</summary>
+    public const string Timeout = "--timeout";
+    /// <summary>Интервал SSE ping в секундах (-1 = disabled, default: 30).</summary>
+    public const string SsePingInterval = "--sse-ping-interval";
+
+    // ── Контекст и слоты ───────────────────────────────────────────────
+    /// <summary>Размер контекста (default: 0, 0 = loaded from model).</summary>
+    public const string CtxSize = "--ctx-size";
+    /// <summary>Короткий алиас --ctx-size.</summary>
+    public const string CtxSizeShort = "-c";
+    /// <summary>Число слотов сервера (default: -1, -1 = auto).</summary>
+    public const string Parallel = "--parallel";
+    /// <summary>Короткий алиас --parallel.</summary>
+    public const string ParallelShort = "-np";
+    /// <summary>Единый KV-буфер на все последовательности.</summary>
+    public const string KvUnified = "--kv-unified";
+    /// <summary>Короткий алиас --kv-unified.</summary>
+    public const string KvUnifiedShort = "-kvu";
+    /// <summary>Отрицание --kv-unified.</summary>
+    public const string NoKvUnified = "--no-kv-unified";
+    /// <summary>Короткий алиас --no-kv-unified.</summary>
+    public const string NoKvUnifiedShort = "-no-kvu";
+    /// <summary>Лимит контекста на параллельный слот.</summary>
+    public const string KvUnifiedPerSlot = "--kv-unified-per-slot";
+    /// <summary>Максимальный размер кэша в MiB (default: 8192).</summary>
+    public const string CacheRam = "--cache-ram";
+    /// <summary>Короткий алиас --cache-ram.</summary>
+    public const string CacheRamShort = "-cram";
+    /// <summary>Сохранять простаивающие слоты в prompt cache.</summary>
+    public const string CacheIdleSlots = "--cache-idle-slots";
+    /// <summary>Отрицание --cache-idle-slots.</summary>
+    public const string NoCacheIdleSlots = "--no-cache-idle-slots";
+    /// <summary>Выгрузка KV-кэша.</summary>
+    public const string KvOffload = "--kv-offload";
+    /// <summary>Короткий алиас --kv-offload.</summary>
+    public const string KvOffloadShort = "-kvo";
+    /// <summary>Отрицание --kv-offload.</summary>
+    public const string NoKvOffload = "--no-kv-offload";
+    /// <summary>Короткий алиас --no-kv-offload.</summary>
+    public const string NoKvOffloadShort = "-nkvo";
+    /// <summary>Максимум контекстных чекпоинтов на слот (default: 32).</summary>
+    public const string CtxCheckpoints = "--ctx-checkpoints";
+    /// <summary>Короткий алиас --ctx-checkpoints.</summary>
+    public const string CtxCheckpointsShort = "-ctxcp";
+    /// <summary>Синоним --ctx-checkpoints.</summary>
+    public const string SwaCheckpoints = "--swa-checkpoints";
+    /// <summary>Минимальный шаг между чекпоинтами в токенах (default: 8192).</summary>
+    public const string CheckpointMinStep = "--checkpoint-min-step";
+    /// <summary>Короткий алиас --checkpoint-min-step.</summary>
+    public const string CheckpointMinStepShort = "-cms";
+
+    // ── Типы KV-кэша ───────────────────────────────────────────────────
+    /// <summary>Тип KV-кэша для K (допустимые значения — KvCacheTypes.Allowed).</summary>
+    public const string CacheTypeK = "--cache-type-k";
+    /// <summary>Короткий алиас --cache-type-k.</summary>
+    public const string CacheTypeKShort = "-ctk";
+    /// <summary>Тип KV-кэша для V.</summary>
+    public const string CacheTypeV = "--cache-type-v";
+    /// <summary>Короткий алиас --cache-type-v.</summary>
+    public const string CacheTypeVShort = "-ctv";
+
+    // ── Устройства и раскладка ─────────────────────────────────────────
+    /// <summary>Список устройств для offload (none = don't offload).</summary>
+    public const string Device = "--device";
+    /// <summary>Короткий алиас --device.</summary>
+    public const string DeviceShort = "-dev";
+    /// <summary>Вывести список доступных устройств и выйти.</summary>
+    public const string ListDevices = "--list-devices";
+    /// <summary>Максимум слоёв в VRAM.</summary>
+    public const string GpuLayers = "--gpu-layers";
+    /// <summary>Короткий алиас --gpu-layers.</summary>
+    public const string GpuLayersShort = "-ngl";
+    /// <summary>Режим раскладки {none,layer,row,tensor}.</summary>
+    public const string SplitMode = "--split-mode";
+    /// <summary>Короткий алиас --split-mode.</summary>
+    public const string SplitModeShort = "-sm";
+    /// <summary>Пропорции offload по GPU (не слои).</summary>
+    public const string TensorSplit = "--tensor-split";
+    /// <summary>Короткий алиас --tensor-split.</summary>
+    public const string TensorSplitShort = "-ts";
+    /// <summary>Подбор параметров под память устройств (default: on).</summary>
+    public const string Fit = "--fit";
+    /// <summary>Короткий алиас --fit.</summary>
+    public const string FitShort = "-fit";
+    /// <summary>Целевой запас на устройство для --fit (default: 1024).</summary>
+    public const string FitTarget = "--fit-target";
+    /// <summary>Короткий алиас --fit-target.</summary>
+    public const string FitTargetShort = "-fitt";
+    /// <summary>Минимальный ctx для --fit (default: 4096).</summary>
+    public const string FitCtx = "--fit-ctx";
+    /// <summary>Короткий алиас --fit-ctx.</summary>
+    public const string FitCtxShort = "-fitc";
+    /// <summary>Flash Attention (default: auto).</summary>
+    public const string FlashAttn = "--flash-attn";
+    /// <summary>Короткий алиас --flash-attn.</summary>
+    public const string FlashAttnShort = "-fa";
+
+    // ── Батчи и потоки ─────────────────────────────────────────────────
+    /// <summary>Логический максимум батча.</summary>
+    public const string BatchSize = "--batch-size";
+    /// <summary>Короткий алиас --batch-size.</summary>
+    public const string BatchSizeShort = "-b";
+    /// <summary>Физический максимум батча.</summary>
+    public const string UBatchSize = "--ubatch-size";
+    /// <summary>Короткий алиас --ubatch-size.</summary>
+    public const string UBatchSizeShort = "-ub";
+    /// <summary>Число CPU-потоков на генерацию.</summary>
+    public const string Threads = "--threads";
+    /// <summary>Короткий алиас --threads.</summary>
+    public const string ThreadsShort = "-t";
+    /// <summary>Число потоков на batch/prompt processing.</summary>
+    public const string ThreadsBatch = "--threads-batch";
+    /// <summary>Короткий алиас --threads-batch.</summary>
+    public const string ThreadsBatchShort = "-tb";
+
+    // ── Кэш подсказок и производительность ─────────────────────────────
+    /// <summary>Prompt caching (default: enabled).</summary>
+    public const string CachePrompt = "--cache-prompt";
+    /// <summary>Отрицание --cache-prompt.</summary>
+    public const string NoCachePrompt = "--no-cache-prompt";
+    /// <summary>Мин. размер чанка для переиспользования кэша через KV shifting.</summary>
+    public const string CacheReuse = "--cache-reuse";
+    /// <summary>Внутренние замеры производительности libllama.</summary>
+    public const string Perf = "--perf";
+    /// <summary>Отрицание --perf.</summary>
+    public const string NoPerf = "--no-perf";
+
+    // ── Sampling ───────────────────────────────────────────────────────
+    /// <summary>Температура (синоним --temperature; проект эмитит --temp).</summary>
+    public const string Temp = "--temp";
+    /// <summary>top-k sampling.</summary>
+    public const string TopK = "--top-k";
+    /// <summary>top-p sampling.</summary>
+    public const string TopP = "--top-p";
+    /// <summary>min-p sampling.</summary>
+    public const string MinP = "--min-p";
+    /// <summary>Штраф повторов последовательностей.</summary>
+    public const string RepeatPenalty = "--repeat-penalty";
+    /// <summary>Последние N токенов для штрафа повторов.</summary>
+    public const string RepeatLastN = "--repeat-last-n";
+    /// <summary>Presence penalty.</summary>
+    public const string PresencePenalty = "--presence-penalty";
+    /// <summary>Frequency penalty.</summary>
+    public const string FrequencyPenalty = "--frequency-penalty";
+    /// <summary>Зерно RNG (проект эмитит длинное имя --seed).</summary>
+    public const string Seed = "--seed";
+
+    // ── Speculative decoding (MTP) ─────────────────────────────────────
+    /// <summary>Тип спекулятивного декодирования.</summary>
+    public const string SpecType = "--spec-type";
+    /// <summary>Число черновых токенов (default: 3).</summary>
+    public const string SpecDraftNMax = "--spec-draft-n-max";
+    /// <summary>Минимум черновых токенов.</summary>
+    public const string SpecDraftNMin = "--spec-draft-n-min";
+    /// <summary>Минимальная вероятность черновика (greedy).</summary>
+    public const string SpecDraftPMin = "--spec-draft-p-min";
+    /// <summary>Тип KV черновика для K.</summary>
+    public const string SpecDraftTypeK = "--spec-draft-type-k";
+    /// <summary>Тип KV черновика для V.</summary>
+    public const string SpecDraftTypeV = "--spec-draft-type-v";
+
+    // ── Jinja и reasoning ──────────────────────────────────────────────
+    /// <summary>Jinja-движок шаблонов для chat (default: enabled).</summary>
+    public const string Jinja = "--jinja";
+    /// <summary>Отрицание --jinja.</summary>
+    public const string NoJinja = "--no-jinja";
+    /// <summary>Reasoning в чате (default: auto — по шаблону).</summary>
+    public const string Reasoning = "--reasoning";
+    /// <summary>Короткий алиас --reasoning.</summary>
+    public const string ReasoningShort = "-rea";
+    /// <summary>Уровень reasoning-усилия для шаблона.</summary>
+    public const string ReasoningEffort = "--reasoning-effort";
+    /// <summary>Бюджет токенов на thinking (default: -1 = unrestricted).</summary>
+    public const string ReasoningBudget = "--reasoning-budget";
+    /// <summary>Сообщение при исчерпании бюджета thinking.</summary>
+    public const string ReasoningBudgetMessage = "--reasoning-budget-message";
+    /// <summary>Сохранять reasoning trace в истории (default: enabled).</summary>
+    public const string ReasoningPreserve = "--reasoning-preserve";
+    /// <summary>Отрицание --reasoning-preserve.</summary>
+    public const string NoReasoningPreserve = "--no-reasoning-preserve";
+    /// <summary>Формат извлечения reasoning-тегов (в проекте не используется).</summary>
+    public const string ReasoningFormat = "--reasoning-format";
+  }
+}
