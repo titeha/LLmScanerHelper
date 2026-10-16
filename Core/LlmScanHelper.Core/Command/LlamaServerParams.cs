@@ -27,6 +27,9 @@ public sealed record LlamaServerParams
   public string SelectedModelDisplayName { get; init; } = "";   // SelectedModel?.DisplayName ?? ""
 
   // Контекст / KV / батчи
+  // ContextConfig — модель «контекст/слоты/unified KV» (S2). Если VM его не заполняет (до S9),
+  // builder выводит конфиг из плоских Context/Slots ниже — это воспроизводит baseline.
+  public ContextConfig? ContextConfig { get; init; }
   public int Context { get; init; } = AppDefaults.DefaultContext;
   public string KvK { get; init; } = "q8_0";
   public string KvV { get; init; } = "q8_0";

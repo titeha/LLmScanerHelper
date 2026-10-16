@@ -17,6 +17,29 @@ public static class LlamaServerCommandBuilder
 
   private static string Num(double v) => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
 
+  // ── Общие вспомогательные для эмиссии флагов (S2), чтобы логика «когда эмитировать» не
+  //     дублировалась для трёх tri-state флагов и всех числовых опций. Имена — только из ServerFlags. ──
+
+  /// <summary>Эмитирует прямой флаг (On), отрицание (Off) или ничего (Default).</summary>
+  private static void AppendTri(StringBuilder sb, TriStateFlag state, string on, string off)
+  {
+    switch (state)
+    {
+      case TriStateFlag.On:   sb.Append(' ').Append(on); break;
+      case TriStateFlag.Off:  sb.Append(' ').Append(off); break;
+      default:
+        // Default — не эмитируем, решение оставляет серверу (комментарий для читателя).
+        break;
+    }
+  }
+
+  /// <summary>Эмитирует «flag значение», если значение задано (null → ничего).</summary>
+  private static void AppendValue(StringBuilder sb, int? v, string flag)
+  {
+    if (v.HasValue)
+      sb.Append(' ').Append(flag).Append(' ').Append(v.Value);
+  }
+
   public static string Build(LlamaServerParams p, GgufInfo? g, string modelPath)
   {
     if (g == null) return "(сначала выбери модель)";
@@ -30,11 +53,15 @@ public static class LlamaServerCommandBuilder
     if (!string.IsNullOrWhiteSpace(p.AliasText))
       sb.Append(" --alias \"").Append(p.AliasText.Trim()).Append("\"");
 
-    // Родной chat-шаблон GGUF: без него сервер не отдаст модели tools
-    // и не распарсит ответ в OpenAI-совместимые tool_calls (агентная работа).
-    // Без шаблона в GGUF флаг бессмысленен — даже если галочка осталась в профиле.
+    // D5-fix: дефолт сервера — enabled (CONTEXT §2). Галочка «вкл» и шаблон есть → --jinja;
+    // иначе — явно --no-jinja. Раньше при выключенной галочке ничего не эмитировалось, что
+    // означало «jinja включён» — переключатель не работал (ниже эмитируем оба положения).
+    // Родной chat-шаблон GGUF без него сервер не отдаст модели tools и не распарсит ответ в
+    // OpenAI-совместимые tool_calls (агентная работа); без шаблона в GGUF флаг бессмысленен.
     if (p.JinjaChecked && g.HasChatTemplate)
-      sb.Append(" --jinja");
+      sb.Append(" ").Append(ServerFlags.Jinja);
+    else
+      sb.Append(" ").Append(ServerFlags.NoJinja);
 
     // Мультимодальность: --mmproj (переключатель + выбранный файл)
     if (p.MmprojAvailable && p.MmprojChecked && p.SelectedMmproj != null)
@@ -69,12 +96,38 @@ public static class LlamaServerCommandBuilder
       }
     }
 
-    sb.Append(" -c ").Append(p.Context);
+    // Контекст / слоты / unified KV (S2). При пустом ContextConfig — вывод из плоских полей
+    // (совместимость с VM: дефолты воспроизводят baseline — всегда -c и -np).
+    ContextConfig cc = p.ContextConfig ?? ContextConfig.FromLegacy(p.Slots, p.Context);
+
+    // -c в том же месте, что и раньше — чтобы baseline-строка не менялась.
+    // TotalPool → общий пул (-c); PerSlotLimit → только явный запрос -c (иначе сервер не
+    // рассчитает пул как slots*per-slot, server.cpp:167); ModelDefault → -c не эмитируется.
+    if (cc.Mode != ContextMode.ModelDefault && cc.TotalContext is { } totalCtx)
+      sb.Append(" ").Append(ServerFlags.CtxSizeShort).Append(' ').Append(totalCtx);
+
     sb.Append(" --cache-type-k ").Append(p.KvK);
     sb.Append(" --cache-type-v ").Append(p.KvV);
     sb.Append(" -b ").Append(p.Batch);
     sb.Append(" -ub ").Append(p.UBatch);
-    sb.Append(" -np ").Append(p.Slots);
+
+    // -np: только при явном числе слотов; auto (null) → не эмитируем — сервер сам поставит 4
+    // и включит unified KV (CONTEXT §3.1).
+    if (cc.Slots is { } slots && slots > 0)
+      sb.Append(" ").Append(ServerFlags.ParallelShort).Append(' ').Append(slots);
+
+    // ── Unified KV (tri-state) — единый буфер на все последовательности ──
+    AppendTri(sb, cc.UnifiedKv, ServerFlags.KvUnified, ServerFlags.NoKvUnified);
+    // ── Лимит контекста на слот (server.cpp:167, server-context.cpp:4026) ──
+    if (cc.PerSlotContextLimit is { } perSlot && perSlot > 0)
+      sb.Append(" ").Append(ServerFlags.KvUnifiedPerSlot).Append(' ').Append(perSlot);
+    // ── Кэш / idle slots / offload KV ──
+    AppendValue(sb, cc.CacheRam, ServerFlags.CacheRam);
+    AppendTri(sb, cc.CacheIdleSlots, ServerFlags.CacheIdleSlots, ServerFlags.NoCacheIdleSlots);
+    AppendTri(sb, cc.KvOffload, ServerFlags.KvOffload, ServerFlags.NoKvOffload);
+    // ── Advanced: контекстные чекпоинты на слот ──
+    AppendValue(sb, cc.CtxCheckpoints, ServerFlags.CtxCheckpoints);
+    AppendValue(sb, cc.CheckpointMinStep, ServerFlags.CheckpointMinStep);
 
     if (p.Threads > 0) sb.Append(" -t ").Append(p.Threads);
     if (p.ThreadsBatch > 0) sb.Append(" -tb ").Append(p.ThreadsBatch);
@@ -130,8 +183,9 @@ public static class LlamaServerCommandBuilder
       // Бюджет и сообщение — при on и auto (не off).
       if (p.ReasoningMode != "off")
       {
-        // ТЗ3: бюджет — только при значении > 0. 0 → не передаём (в runtime это unlimited).
-        // Но при режиме on и 0 бюджета используем минимальный бюджет (1024).
+        // Семантика --reasoning-budget по help b49650adb: -1 = unrestricted (дефолт),
+        // 0 = немедленный конец, N>0 = бюджет в токенах. Ниже — ПОЛИТИКА ПРИЛОЖЕНИЯ, а не
+        // семантика сервера: при явном режиме «on» и 0 подставляем минимальный бюджет.
         int budget = p.ReasonBudget;
         if (p.ReasoningMode == "on" && budget == 0)
           budget = AppDefaults.DefaultReasonBudgetMinimum;
@@ -157,105 +211,7 @@ public static class LlamaServerCommandBuilder
   }
 
   public static List<string> BuildWarnings(LlamaServerParams p, GgufInfo? g)
-  {
-    var w = new List<string>();
-    if (g == null) return w;
-
-    int ctx = p.Context;
-    bool quantKv = p.KvK != "f16" || p.KvV != "f16";
-    bool mtp = p.MtpAvailable && p.MtpChecked;
-
-    if (p.ModeIndex == 1)
-      w.Add("MANUAL отключает --fit. --tensor-split — пропорции, а не точные слои. OOM в этом режиме — ответственность ручной раскладки.");
-
-    if (ctx >= 65536)
-      w.Add("Контекст 64k+ заметно увеличивает KV/RS/scratch. Для Q8 сначала сравни тот же агент на 32k: больше весов может остаться на GPU.");
-
-    if (quantKv && p.Flash == "on")
-      w.Add("FlashAttention принудительно ON + квантованный KV: если сборка без нужных CUDA FA kernels, возможен очень медленный fallback. При странной скорости сравни -fa auto и проверь лог.");
-
-    if (mtp)
-    {
-      w.Add("MTP создаёт дополнительный speculative context/cache. На пограничной по VRAM модели сначала измерь baseline без MTP, потом MTP.");
-      if (p.ModeIndex == 0 && p.ReserveV100GiB < 1.00)
-        w.Add("MTP добавляет speculative context/cache. На V100 запас <1 GiB может быть тесным; если увидишь OOM, первым делом увеличь резерв V100.");
-    }
-
-    // Tool-calls / агентная работа
-    if (p.JinjaChecked && g.ToolSupport == ToolSupportKind.No)
-      w.Add("Chat-шаблон GGUF без обработки tools: --jinja включён, но tool-calls через этот шаблон работать не будут — проверь карточку модели на HF.");
-    if (!p.JinjaChecked && g.ToolSupport == ToolSupportKind.Yes)
-      w.Add("Шаблон модели поддерживает tools, но --jinja выключен: для агентной работы с функциями включи --jinja.");
-
-    if (p.Slots > 1)
-      w.Add($"Слотов {p.Slots}: для одного coding-agent обычно быстрее/предсказуемее -np 1; параллельность делит ресурсы и контекст между слотами.");
-
-    if (p.CacheReuse > 0)
-      w.Add("cache-reuse полезен в реальной агентной работе, но для чистого сравнительного benchmark ставь 0 или начинай каждый прогон на чистом server/cache.");
-
-    if (p.MmprojAvailable && p.MmprojChecked && p.SelectedMmproj != null)
-      w.Add($"Мультимодальность включена: проектор {Path.GetFileName(p.SelectedMmproj.FullPath)} (~{p.SelectedMmproj.FileSize / MiB / 1024.0:F1} GiB) загрузится дополнительно. Для чистого benchmark отключи.");
-
-    // Multi-file набор: llama грузит модель только целиком. Без первого/нужного шарда — ошибка runtime.
-    if (g.SplitStatus == SplitStatus.Incomplete || g.SplitStatus == SplitStatus.Mismatch)
-    {
-      string missing = string.Join(", ", g.MissingShardPaths);
-      w.Add(missing.Length > 0
-        ? "Нужен весь набор шардов: " + missing +
-          " — llama-server не загрузит модель, пока не будет на первом шарде (split.no == 0)."
-        : "Набор шардов повреждён (расхождение split.no/контрольных чисел) — llama-server не загрузит модель. Проверьте целостность файлов набора.");
-    }
-
-    if (p.Gpus.Count > 0 && p.ModeIndex == 0)
-    {
-      long freeAfterMargin = 0;
-      var devs = FitTargets.ParseDevices(p.DevicesText);
-      var targets = FitTargets.CurrentFitTargetsMiB(p.Gpus, p.DevicesText, p.ReserveV100GiB, p.ReserveRtxGiB);
-      for (int i = 0; i < devs.Count; i++)
-      {
-        var gi = p.Gpus.FirstOrDefault(x => x.Id.Equals(devs[i], StringComparison.OrdinalIgnoreCase));
-        if (gi == null) continue;
-        int margin = i < targets.Count ? targets[i] : 1024;
-        freeAfterMargin += Math.Max(0, gi.FreeMiB - margin);
-      }
-
-      double fileMiB = g.FileSize / MiB;
-      if (fileMiB > freeAfterMargin)
-        w.Add($"GGUF ~{fileMiB / 1024.0:F1} GiB больше доступного GPU-бюджета после fit-target (~{freeAfterMargin / 1024.0:F1} GiB). Часть весов почти наверняка уйдёт на CPU — это главный кандидат на низкий tok/s.");
-    }
-
-    if (p.ModeIndex == 0)
-    {
-      var devs = FitTargets.ParseDevices(p.DevicesText);
-      bool desktopIncluded = devs.Any(id =>
-      {
-        var gi = p.Gpus.FirstOrDefault(x => x.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
-        return gi != null && gi.IsDesktopRtx();
-      });
-
-      if (desktopIncluded)
-      {
-        if (p.ReserveRtxGiB <= 2.00)
-          w.Add("AGGRESSIVE: desktop RTX оставляет только 2 GiB целевого запаса. Не открывай новые GPU-приложения во время работы модели; --fit-target не является hard-cap.");
-        else if (p.ReserveRtxGiB < 3.00)
-          w.Add("BALANCED: запас desktop RTX меньше SAFE 3 GiB. Используй только при стабильном наборе уже открытых приложений.");
-      }
-      else
-      {
-        w.Add("Desktop RTX не включена в --device: это самый безопасный режим для новой/подозрительной модели и исключает llama-offload на системную видеокарту.");
-      }
-
-      if (p.Gpus.Count == 0)
-        w.Add("GPU ещё не опрошены. Нажми «Обновить GPU» перед запуском, чтобы оценка свободной VRAM соответствовала текущему состоянию системы.");
-    }
-
-    string fn = p.SelectedModelDisplayName;
-    if (fn.IndexOf("Q8", StringComparison.OrdinalIgnoreCase) >= 0)
-      w.Add("Q8 — кандидат на CPU offload в твоей текущей паре 16+12 GB (V100 + RTX 3060). Для агента обязательно сравни Q6/Q4 на той же задаче: меньший квант может оказаться не только быстрее, но и фактически полезнее.");
-
-    if (p.UBatch > p.Batch)
-      w.Add("ubatch не должен быть больше batch. Уменьши -ub или увеличь -b.");
-
-    return w;
-  }
+    // S2: тело вынесено в CommandWarnings (отдельный тестируемый класс). Сигнатура сохранена —
+    // UI.Common (MainViewModel.Output.cs) и тесты продолжают вызывать её без изменений.
+    => CommandWarnings.Build(p, g);
 }
