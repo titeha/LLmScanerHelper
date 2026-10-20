@@ -1,0 +1,670 @@
+using System.Linq;
+using LlmScanHelper.Models;
+using LlmScanHelper.Models.Command;
+using Xunit;
+
+namespace LlmScanHelper.Tests;
+
+/// <summary>
+/// S03: валидация комбинаций параметров (Error/Warning/Info). Каждое правило §4.2 ТЗ имеет
+/// ≥1 тест на срабатывание и ≥1 на несрабатывание; отдельно — таблица «код→severity»,
+/// комбинации, детерминизм порядка, отсутствие дублей. GgufInfo создаётся в памяти (без WPF
+/// и без реального GGUF). Reasoning-предикаты (13–16) проверяются синтетикой: в S3 у них нет
+/// входных в модели данных (end-to-end после S04/S05/S09 — см. отчёт).
+/// </summary>
+public class CommandValidationTests
+{
+  // ── Хелперы ────────────────────────────────────────────────────────────────
+
+  private static GgufInfo Gguf(long contextLength = 131072, bool hasMtp = false) => new()
+  {
+    Arch = "llama",
+    BlockCount = 48,
+    ContextLength = contextLength,
+    FileSize = 10_000_000_000L,
+    MtpSize = hasMtp ? 1 : 0, // HasMtp вычисляется как MtpSize > 0
+  };
+
+  /// <summary>Разрешает конфиг так же, как CommandWarnings: p.ContextConfig ?? FromLegacy.</summary>
+  private static ContextConfig Resolve(LlamaServerParams p)
+    => p.ContextConfig ?? ContextConfig.FromLegacy(p.Slots, p.Context);
+
+  private static IReadOnlyList<ValidationMessage> Validate(LlamaServerParams p, GgufInfo? g)
+    => CommandValidation.Validate(p, g, Resolve(p));
+
+  private static bool Has(IReadOnlyList<ValidationMessage> msgs, string ruleId)
+    => msgs.Any(m => m.RuleId == ruleId);
+
+  private static ValidationMessage? Find(IReadOnlyList<ValidationMessage> msgs, string ruleId)
+    => msgs.FirstOrDefault(m => m.RuleId == ruleId);
+
+  // ==================== Каталог: стабильные ID + таблица «код → severity» ==========
+
+  [Fact]
+  public void Catalog_ContainsAllSeventeenRules()
+  {
+    Assert.Equal(17, CommandValidation.All.Count());
+    Assert.Equal(17, CommandValidation.Catalog.Count);
+    foreach (string id in CommandValidation.All)
+      Assert.True(CommandValidation.Catalog.ContainsKey(id), $"каталог не содержит {id}");
+  }
+
+  [Theory]
+  [InlineData(CommandValidation.UbatchGtBatch, ValidationSeverity.Error)]
+  [InlineData(CommandValidation.SlotsNonPositive, ValidationSeverity.Error)]
+  [InlineData(CommandValidation.PerSlotNonPositive, ValidationSeverity.Error)]
+  [InlineData(CommandValidation.PerSlotExceedsModelCtx, ValidationSeverity.Warning)]
+  [InlineData(CommandValidation.PerSlotCapIneffective, ValidationSeverity.Warning)]
+  [InlineData(CommandValidation.TotalCtxExceedsModelCtx, ValidationSeverity.Warning)]
+  [InlineData(CommandValidation.CacheIdleSlotsWithoutRam, ValidationSeverity.Warning)]
+  [InlineData(CommandValidation.FitWithSplitModeTensor, ValidationSeverity.Error)]
+  [InlineData(CommandValidation.KvTypeNotAllowed, ValidationSeverity.Error)]
+  [InlineData(CommandValidation.MtpWithoutMtp, ValidationSeverity.Warning)]
+  [InlineData(CommandValidation.ManualSplitWithoutDevices, ValidationSeverity.Warning)]
+  [InlineData(CommandValidation.InvalidTensorSplit, ValidationSeverity.Warning)]
+  [InlineData(CommandValidation.ReasoningEffortUnsupported, ValidationSeverity.Warning)]
+  [InlineData(CommandValidation.ReasoningEffortUnknownList, ValidationSeverity.Info)]
+  [InlineData(CommandValidation.ReasoningEffortInvalidValue, ValidationSeverity.Error)]
+  [InlineData(CommandValidation.ReasonPreserveUnconfirmed, ValidationSeverity.Warning)]
+  [InlineData(CommandValidation.KvUnifiedOffWithManySlots, ValidationSeverity.Info)]
+  public void Catalog_SeverityMatchesSpecification(string ruleId, ValidationSeverity expected)
+    => Assert.Equal(expected, CommandValidation.Catalog[ruleId].Severity);
+
+  // ==================== 1. UbatchGtBatch (Error) ======================================
+
+  [Fact]
+  public void UbatchGtBatch_UbatchGreaterThanBatch_FiresError()
+  {
+    var p = new LlamaServerParams { UBatch = 1024, Batch = 512 };
+    var m = Find(Validate(p, Gguf()), CommandValidation.UbatchGtBatch);
+
+    Assert.NotNull(m);
+    Assert.Equal(ValidationSeverity.Error, m!.Severity);
+    Assert.Equal("-ub", m.Parameter);
+  }
+
+  [Fact]
+  public void UbatchGtBatch_UbatchLessThanBatch_NoFinding()
+  {
+    var p = new LlamaServerParams { UBatch = 512, Batch = 2048 };
+    Assert.False(Has(Validate(p, Gguf()), CommandValidation.UbatchGtBatch));
+  }
+
+  // ==================== 2. SlotsNonPositive (Error) ====================================
+
+  [Fact]
+  public void SlotsNonPositive_ZeroSlots_FiresError()
+  {
+    var p = new LlamaServerParams { ContextConfig = new ContextConfig { Slots = 0 } };
+    var m = Find(Validate(p, Gguf()), CommandValidation.SlotsNonPositive);
+
+    Assert.NotNull(m);
+    Assert.Equal(ValidationSeverity.Error, m!.Severity);
+  }
+
+  [Fact]
+  public void SlotsNonPositive_NegativeSlots_FiresError()
+  {
+    var p = new LlamaServerParams { ContextConfig = new ContextConfig { Slots = -5 } };
+    Assert.True(Has(Validate(p, Gguf()), CommandValidation.SlotsNonPositive));
+  }
+
+  [Fact]
+  public void SlotsNonPositive_PositiveOrAutoSlots_NoFinding()
+  {
+    var positive = new LlamaServerParams { ContextConfig = new ContextConfig { Slots = 2 } };
+    var auto = new LlamaServerParams { ContextConfig = new ContextConfig { Slots = null } };
+
+    Assert.False(Has(Validate(positive, Gguf()), CommandValidation.SlotsNonPositive));
+    Assert.False(Has(Validate(auto, Gguf()), CommandValidation.SlotsNonPositive));
+  }
+
+  // ==================== 3. PerSlotNonPositive (Error) ==================================
+
+  [Fact]
+  public void PerSlotNonPositive_ZeroLimit_FiresError()
+  {
+    var p = new LlamaServerParams { ContextConfig = new ContextConfig { Slots = 1, PerSlotContextLimit = 0 } };
+    var m = Find(Validate(p, Gguf()), CommandValidation.PerSlotNonPositive);
+
+    Assert.NotNull(m);
+    Assert.Equal(ValidationSeverity.Error, m!.Severity);
+  }
+
+  [Fact]
+  public void PerSlotNonPositive_NegativeLimit_FiresError()
+  {
+    var p = new LlamaServerParams { ContextConfig = new ContextConfig { Slots = 1, PerSlotContextLimit = -1 } };
+    Assert.True(Has(Validate(p, Gguf()), CommandValidation.PerSlotNonPositive));
+  }
+
+  [Fact]
+  public void PerSlotNonPositive_PositiveOrUnsetLimit_NoFinding()
+  {
+    var positive = new LlamaServerParams { ContextConfig = new ContextConfig { Slots = 1, PerSlotContextLimit = 32768 } };
+    var unset = new LlamaServerParams { ContextConfig = new ContextConfig { Slots = 1 } };
+
+    Assert.False(Has(Validate(positive, Gguf()), CommandValidation.PerSlotNonPositive));
+    Assert.False(Has(Validate(unset, Gguf()), CommandValidation.PerSlotNonPositive));
+  }
+
+  // ==================== 4. PerSlotExceedsModelCtx (Warning) ===========================
+
+  [Fact]
+  public void PerSlotExceedsModelCtx_LimitAboveModelCtx_FiresWarning()
+  {
+    var p = new LlamaServerParams { ContextConfig = new ContextConfig { Slots = 1, PerSlotContextLimit = 200_000 } };
+    var m = Find(Validate(p, Gguf(contextLength: 131_072)), CommandValidation.PerSlotExceedsModelCtx);
+
+    Assert.NotNull(m);
+    Assert.Equal(ValidationSeverity.Warning, m!.Severity);
+  }
+
+  [Fact]
+  public void PerSlotExceedsModelCtx_LimitWithinModelCtx_NoFinding()
+  {
+    var p = new LlamaServerParams { ContextConfig = new ContextConfig { Slots = 1, PerSlotContextLimit = 65_536 } };
+    Assert.False(Has(Validate(p, Gguf(contextLength: 131_072)), CommandValidation.PerSlotExceedsModelCtx));
+  }
+
+  // ==================== 5. PerSlotCapIneffective (Warning) ============================
+
+  [Fact]
+  public void PerSlotCapIneffective_NonUnified_LimitAbovePerSlotShare_FiresWarning()
+  {
+    // unified OFF, -c 32768, 4 слота → ёмкость на слот 8192; лимит 10000 > 8192.
+    var p = new LlamaServerParams
+    {
+      ContextConfig = new ContextConfig
+      {
+        Slots = 4, UnifiedKv = TriStateFlag.Off, Mode = ContextMode.TotalPool,
+        TotalContext = 32_768, PerSlotContextLimit = 10_000,
+      },
+    };
+    var m = Find(Validate(p, Gguf()), CommandValidation.PerSlotCapIneffective);
+
+    Assert.NotNull(m);
+    Assert.Equal(ValidationSeverity.Warning, m!.Severity);
+  }
+
+  [Fact]
+  public void PerSlotCapIneffective_NonUnified_LimitWithinPerSlotShare_NoFinding()
+  {
+    // лимит 5000 < 8192 → каппинг действует.
+    var p = new LlamaServerParams
+    {
+      ContextConfig = new ContextConfig
+      {
+        Slots = 4, UnifiedKv = TriStateFlag.Off, Mode = ContextMode.TotalPool,
+        TotalContext = 32_768, PerSlotContextLimit = 5_000,
+      },
+    };
+    Assert.False(Has(Validate(p, Gguf()), CommandValidation.PerSlotCapIneffective));
+  }
+
+  [Fact]
+  public void PerSlotCapIneffective_UnifiedOn_LimitBelowFullPool_NoFalsePositive()
+  {
+    // unified ON: каждый слот = весь пул (32768). Лимит 30000 < 32768 → каппинг действует;
+    // наивное сравнение с totalCtx/slots дало бы ложное срабатывание — его быть не должно.
+    var p = new LlamaServerParams
+    {
+      ContextConfig = new ContextConfig
+      {
+        Slots = 4, UnifiedKv = TriStateFlag.On, Mode = ContextMode.TotalPool,
+        TotalContext = 32_768, PerSlotContextLimit = 30_000,
+      },
+    };
+    Assert.False(Has(Validate(p, Gguf()), CommandValidation.PerSlotCapIneffective));
+  }
+
+  // ==================== 6. TotalCtxExceedsModelCtx (Warning, не Error) ================
+
+  [Fact]
+  public void TotalCtxExceedsModelCtx_CtxAboveModelCtx_FiresWarningNotError()
+  {
+    var p = new LlamaServerParams { ContextConfig = new ContextConfig { Slots = 1, Mode = ContextMode.TotalPool, TotalContext = 200_000 } };
+    var m = Find(Validate(p, Gguf(contextLength: 131_072)), CommandValidation.TotalCtxExceedsModelCtx);
+
+    Assert.NotNull(m);
+    // Server каппит (n_ctx_slot), не падает → именно Warning, а не Error.
+    Assert.Equal(ValidationSeverity.Warning, m!.Severity);
+  }
+
+  [Fact]
+  public void TotalCtxExceedsModelCtx_CtxWithinModelCtx_NoFinding()
+  {
+    var p = new LlamaServerParams { ContextConfig = new ContextConfig { Slots = 1, Mode = ContextMode.TotalPool, TotalContext = 32_768 } };
+    Assert.False(Has(Validate(p, Gguf(contextLength: 131_072)), CommandValidation.TotalCtxExceedsModelCtx));
+  }
+
+  // ==================== 7. CacheIdleSlotsWithoutRam (Warning) ==========================
+
+  [Fact]
+  public void CacheIdleSlotsWithoutRam_IdleOnAndRamZero_FiresWarning()
+  {
+    var p = new LlamaServerParams { ContextConfig = new ContextConfig { Slots = 1, CacheIdleSlots = TriStateFlag.On, CacheRam = 0 } };
+    var m = Find(Validate(p, Gguf()), CommandValidation.CacheIdleSlotsWithoutRam);
+
+    Assert.NotNull(m);
+    Assert.Equal(ValidationSeverity.Warning, m!.Severity);
+  }
+
+  [Fact]
+  public void CacheIdleSlotsWithoutRam_IdleOnAndRamUnlimited_NoFalsePositive()
+  {
+    // cache-ram = -1 (no limit) ≠ 0 → предупреждения про 0 быть не должно.
+    var p = new LlamaServerParams { ContextConfig = new ContextConfig { Slots = 1, CacheIdleSlots = TriStateFlag.On, CacheRam = -1 } };
+    Assert.False(Has(Validate(p, Gguf()), CommandValidation.CacheIdleSlotsWithoutRam));
+  }
+
+  [Fact]
+  public void CacheIdleSlotsWithoutRam_IdleOnAndRamUnset_NoFinding()
+  {
+    var p = new LlamaServerParams { ContextConfig = new ContextConfig { Slots = 1, CacheIdleSlots = TriStateFlag.On } };
+    Assert.False(Has(Validate(p, Gguf()), CommandValidation.CacheIdleSlotsWithoutRam));
+  }
+
+  [Fact]
+  public void CacheIdleSlotsWithoutRam_IdleDefaultAndRamZero_NoFinding()
+  {
+    var p = new LlamaServerParams { ContextConfig = new ContextConfig { Slots = 1, CacheIdleSlots = TriStateFlag.Default, CacheRam = 0 } };
+    Assert.False(Has(Validate(p, Gguf()), CommandValidation.CacheIdleSlotsWithoutRam));
+  }
+
+  // ==================== 8. FitWithSplitModeTensor (Error) =============================
+
+  [Fact]
+  public void FitWithSplitModeTensor_AutoAndTensor_FiresError()
+  {
+    var p = new LlamaServerParams { ModeIndex = 0, SplitMode = "tensor" };
+    var m = Find(Validate(p, Gguf()), CommandValidation.FitWithSplitModeTensor);
+
+    Assert.NotNull(m);
+    // Server упадёт (fit.cpp throw SPLIT_MODE_TENSOR) → именно Error.
+    Assert.Equal(ValidationSeverity.Error, m!.Severity);
+  }
+
+  [Fact]
+  public void FitWithSplitModeTensor_ManualAndTensor_NoError()
+  {
+    // MANUAL: --fit off → tensor безопасно. Error быть не должно (§6 ТЗ).
+    var p = new LlamaServerParams { ModeIndex = 1, SplitMode = "tensor", DevicesText = "CUDA0,CUDA1" };
+    var msgs = Validate(p, Gguf());
+
+    Assert.False(Has(msgs, CommandValidation.FitWithSplitModeTensor));
+    Assert.DoesNotContain(msgs, m => m.Severity == ValidationSeverity.Error);
+  }
+
+  [Fact]
+  public void FitWithSplitModeTensor_AutoAndNonTensor_NoFinding()
+  {
+    foreach (string sm in new[] { "layer", "row", "none" })
+    {
+      var p = new LlamaServerParams { ModeIndex = 0, SplitMode = sm };
+      Assert.False(Has(Validate(p, Gguf()), CommandValidation.FitWithSplitModeTensor), $"{sm}");
+    }
+  }
+
+  // ==================== 9. KvTypeNotAllowed (Error) ===================================
+
+  [Fact]
+  public void KvTypeNotAllowed_InvalidKvK_FiresError()
+  {
+    var p = new LlamaServerParams { KvK = "q9_9" };
+    var m = Find(Validate(p, Gguf()), CommandValidation.KvTypeNotAllowed);
+
+    Assert.NotNull(m);
+    Assert.Equal(ValidationSeverity.Error, m!.Severity);
+    Assert.Equal("-ctk", m.Parameter);
+  }
+
+  [Fact]
+  public void KvTypeNotAllowed_InvalidKvV_FiresError()
+  {
+    var p = new LlamaServerParams { KvV = "f64" };
+    var m = Find(Validate(p, Gguf()), CommandValidation.KvTypeNotAllowed);
+
+    Assert.NotNull(m);
+    Assert.Equal("-ctv", m!.Parameter);
+  }
+
+  [Fact]
+  public void KvTypeNotAllowed_AllValidTypes_NoFinding()
+  {
+    var p = new LlamaServerParams { KvK = "q8_0", KvV = "f16" };
+    Assert.False(Has(Validate(p, Gguf()), CommandValidation.KvTypeNotAllowed));
+  }
+
+  [Fact]
+  public void KvTypeNotAllowed_InvalidDraftTypesWhenMtpInactive_NoFalsePositive()
+  {
+    // MTP не активен → draft-типы не эмитируются → проверки по ним быть не должно.
+    var p = new LlamaServerParams { MtpChecked = false, DraftK = "q9_9", DraftV = "f64" };
+    Assert.False(Has(Validate(p, Gguf(hasMtp: true)), CommandValidation.KvTypeNotAllowed));
+  }
+
+  [Fact]
+  public void KvTypeNotAllowed_InvalidDraftTypesWhenMtpActive_FiresError()
+  {
+    var p = new LlamaServerParams
+    {
+      MtpAvailable = true, MtpChecked = true, DraftK = "q9_9", DraftV = "q8_0",
+    };
+    var m = Find(Validate(p, Gguf(hasMtp: true)), CommandValidation.KvTypeNotAllowed);
+
+    Assert.NotNull(m);
+    Assert.Equal("--spec-draft-type-k", m!.Parameter);
+  }
+
+  // ==================== 10. MtpWithoutMtp (Warning) ====================================
+
+  [Fact]
+  public void MtpWithoutMtp_MtpCheckedButModelHasNoMtp_FiresWarning()
+  {
+    var p = new LlamaServerParams { MtpAvailable = true, MtpChecked = true };
+    var m = Find(Validate(p, Gguf(hasMtp: false)), CommandValidation.MtpWithoutMtp);
+
+    Assert.NotNull(m);
+    Assert.Equal(ValidationSeverity.Warning, m!.Severity);
+  }
+
+  [Fact]
+  public void MtpWithoutMtp_MtpNotChecked_NoFinding()
+  {
+    var p = new LlamaServerParams { MtpAvailable = false, MtpChecked = false };
+    Assert.False(Has(Validate(p, Gguf(hasMtp: false)), CommandValidation.MtpWithoutMtp));
+  }
+
+  [Fact]
+  public void MtpWithoutMtp_MtpCheckedAndModelHasMtp_NoFinding()
+  {
+    var p = new LlamaServerParams { MtpAvailable = true, MtpChecked = true };
+    Assert.False(Has(Validate(p, Gguf(hasMtp: true)), CommandValidation.MtpWithoutMtp));
+  }
+
+  // ==================== 11. ManualSplitWithoutDevices (Warning) =======================
+
+  [Fact]
+  public void ManualSplitWithoutDevices_ManualAndEmptyDevices_FiresWarning()
+  {
+    var p = new LlamaServerParams { ModeIndex = 1, DevicesText = "" };
+    var m = Find(Validate(p, Gguf()), CommandValidation.ManualSplitWithoutDevices);
+
+    Assert.NotNull(m);
+    Assert.Equal(ValidationSeverity.Warning, m!.Severity);
+  }
+
+  [Fact]
+  public void ManualSplitWithoutDevices_ManualAndWhitespaceDevices_FiresWarning()
+  {
+    var p = new LlamaServerParams { ModeIndex = 1, DevicesText = "  ,  " };
+    Assert.True(Has(Validate(p, Gguf()), CommandValidation.ManualSplitWithoutDevices));
+  }
+
+  [Fact]
+  public void ManualSplitWithoutDevices_AutoMode_NoFinding()
+  {
+    // AUTO не требует явной раскладки → правило не по MANUAL-режиму.
+    var p = new LlamaServerParams { ModeIndex = 0, DevicesText = "" };
+    Assert.False(Has(Validate(p, Gguf()), CommandValidation.ManualSplitWithoutDevices));
+  }
+
+  [Fact]
+  public void ManualSplitWithoutDevices_ManualAndDevicesPresent_NoFinding()
+  {
+    var p = new LlamaServerParams { ModeIndex = 1, DevicesText = "CUDA0,CUDA1" };
+    Assert.False(Has(Validate(p, Gguf()), CommandValidation.ManualSplitWithoutDevices));
+  }
+
+  // ==================== 12. InvalidTensorSplit (Warning) ==============================
+
+  [Fact]
+  public void InvalidTensorSplit_MoreProportionsThanDevices_FiresWarning()
+  {
+    // 2 ненулевые пропорции, но выбрано 1 устройство → раскладка не соответствует намерению.
+    var p = new LlamaServerParams { ModeIndex = 1, SplitMode = "layer", Split0 = 3, Split1 = 1, DevicesText = "CUDA0" };
+    var m = Find(Validate(p, Gguf()), CommandValidation.InvalidTensorSplit);
+
+    Assert.NotNull(m);
+    Assert.Equal(ValidationSeverity.Warning, m!.Severity);
+  }
+
+  [Fact]
+  public void InvalidTensorSplit_ProportionsMatchDevices_NoFinding()
+  {
+    var p = new LlamaServerParams { ModeIndex = 1, SplitMode = "layer", Split0 = 3, Split1 = 1, DevicesText = "CUDA0,CUDA1" };
+    Assert.False(Has(Validate(p, Gguf()), CommandValidation.InvalidTensorSplit));
+  }
+
+  [Fact]
+  public void InvalidTensorSplit_SingleProportionSingleDevice_NoFinding()
+  {
+    // 1 ненулевая пропорция на 1 устройство → валидно (всё на одну карту).
+    var p = new LlamaServerParams { ModeIndex = 1, SplitMode = "layer", Split0 = 3, Split1 = 0, DevicesText = "CUDA0" };
+    Assert.False(Has(Validate(p, Gguf()), CommandValidation.InvalidTensorSplit));
+  }
+
+  [Fact]
+  public void InvalidTensorSplit_SplitModeNone_NoFinding()
+  {
+    // split-mode none → --tensor-split не эмитируется → правило не срабатывает.
+    var p = new LlamaServerParams { ModeIndex = 1, SplitMode = "none", Split0 = 3, Split1 = 1, DevicesText = "CUDA0" };
+    Assert.False(Has(Validate(p, Gguf()), CommandValidation.InvalidTensorSplit));
+  }
+
+  // ==================== 17. KvUnifiedOffWithManySlots (Info) ==========================
+
+  [Fact]
+  public void KvUnifiedOffWithManySlots_UnifiedOffAndMultipleSlots_FiresInfo()
+  {
+    var p = new LlamaServerParams { ContextConfig = new ContextConfig { Slots = 3, UnifiedKv = TriStateFlag.Off } };
+    var m = Find(Validate(p, Gguf()), CommandValidation.KvUnifiedOffWithManySlots);
+
+    Assert.NotNull(m);
+    Assert.Equal(ValidationSeverity.Info, m!.Severity);
+  }
+
+  [Fact]
+  public void KvUnifiedOffWithManySlots_UnifiedOffAndSingleSlot_NoFinding()
+  {
+    var p = new LlamaServerParams { ContextConfig = new ContextConfig { Slots = 1, UnifiedKv = TriStateFlag.Off } };
+    Assert.False(Has(Validate(p, Gguf()), CommandValidation.KvUnifiedOffWithManySlots));
+  }
+
+  [Fact]
+  public void KvUnifiedOffWithManySlots_UnifiedOnAndMultipleSlots_NoFinding()
+  {
+    var p = new LlamaServerParams { ContextConfig = new ContextConfig { Slots = 3, UnifiedKv = TriStateFlag.On } };
+    Assert.False(Has(Validate(p, Gguf()), CommandValidation.KvUnifiedOffWithManySlots));
+  }
+
+  // ==================== 13–16. Reasoning-предикаты (синтетика) ==========================
+  // В S3 у правил 13–16 нет входных в модели данных (нет полей effort/preserve в
+  // LlamaServerParams и нет capability-вердиктов GgufInfo). Логика условий — чистые предикаты;
+  // здесь проверяется их корректность синтетикой. End-to-end подключение — после S04/S05/S09.
+
+  [Fact]
+  public void EffortUnsupported_Predicate_SelectedButTemplateLacksIt()
+  {
+    Assert.True(CommandValidation.EffortUnsupported(userEffortSelected: true, templateSupportsEffort: false));
+    Assert.False(CommandValidation.EffortUnsupported(userEffortSelected: false, templateSupportsEffort: false));
+    Assert.False(CommandValidation.EffortUnsupported(userEffortSelected: true, templateSupportsEffort: true));
+  }
+
+  [Fact]
+  public void EffortUnknownListValue_Predicate_SupportedButListUndetermined()
+  {
+    // поддерживается, список не определён, значение вне серверного набора → Info (не блокируем).
+    Assert.True(CommandValidation.EffortUnknownListValue(templateSupportsEffort: true, valueListDefined: false, "ultra"));
+    // значение из серверного набора → не срабатывает.
+    Assert.False(CommandValidation.EffortUnknownListValue(templateSupportsEffort: true, valueListDefined: false, "low"));
+    // список определён → не срабатывает (есть точный список).
+    Assert.False(CommandValidation.EffortUnknownListValue(templateSupportsEffort: true, valueListDefined: true, "ultra"));
+    // effort не поддерживается → не это правило.
+    Assert.False(CommandValidation.EffortUnknownListValue(templateSupportsEffort: false, valueListDefined: false, "ultra"));
+  }
+
+  [Fact]
+  public void EffortInvalidValue_Predicate_OutsideServerSet()
+  {
+    // вне серверного набора → Error.
+    Assert.True(CommandValidation.EffortInvalidValue("ultra"));
+    Assert.True(CommandValidation.EffortInvalidValue(""));
+    // из серверного набора (default/minimal/low/medium/high/xhigh/max) → не срабатывает.
+    foreach (string ok in new[] { "default", "minimal", "low", "medium", "high", "xhigh", "max" })
+      Assert.False(CommandValidation.EffortInvalidValue(ok), $"{ok}");
+  }
+
+  [Fact]
+  public void PreserveUnconfirmed_Predicate_EnabledButTemplateUnconfirmed()
+  {
+    Assert.True(CommandValidation.PreserveUnconfirmed(preserveEnabled: true, templateSupportsPreserve: false));
+    Assert.False(CommandValidation.PreserveUnconfirmed(preserveEnabled: false, templateSupportsPreserve: false));
+    Assert.False(CommandValidation.PreserveUnconfirmed(preserveEnabled: true, templateSupportsPreserve: true));
+  }
+
+  // ==================== Комбинации (§6 ТЗ) =============================================
+
+  [Fact]
+  public void Combination_MultipleIndependentRules_AllFire()
+  {
+    // -ub > -b; -c > ctx модели; невалидный KV-тип → три независимых правила одновременно.
+    var p = new LlamaServerParams
+    {
+      UBatch = 1024, Batch = 512, KvK = "q9_9",
+      ContextConfig = new ContextConfig { Slots = 1, Mode = ContextMode.TotalPool, TotalContext = 200_000 },
+    };
+    var msgs = Validate(p, Gguf(contextLength: 131_072));
+
+    Assert.True(Has(msgs, CommandValidation.UbatchGtBatch), "UbatchGtBatch");
+    Assert.True(Has(msgs, CommandValidation.TotalCtxExceedsModelCtx), "TotalCtxExceedsModelCtx");
+    Assert.True(Has(msgs, CommandValidation.KvTypeNotAllowed), "KvTypeNotAllowed");
+  }
+
+  [Fact]
+  public void Combination_CacheRamZeroAndIdleSlotsOn_FiresCacheRule()
+  {
+    var p = new LlamaServerParams { ContextConfig = new ContextConfig { Slots = 1, CacheIdleSlots = TriStateFlag.On, CacheRam = 0 } };
+    Assert.True(Has(Validate(p, Gguf()), CommandValidation.CacheIdleSlotsWithoutRam));
+  }
+
+  [Fact]
+  public void Combination_PerSlotAboveModelCtxAndIneffectiveCap_BothFire()
+  {
+    // лимит > ctx модели (PerSlotExceedsModelCtx) И лимит > ёмкости пула на слот (PerSlotCapIneffective).
+    var p = new LlamaServerParams
+    {
+      ContextConfig = new ContextConfig
+      {
+        Slots = 4, UnifiedKv = TriStateFlag.Off, Mode = ContextMode.TotalPool,
+        TotalContext = 32_768, PerSlotContextLimit = 200_000,
+      },
+    };
+    var msgs = Validate(p, Gguf(contextLength: 131_072));
+
+    Assert.True(Has(msgs, CommandValidation.PerSlotExceedsModelCtx), "PerSlotExceedsModelCtx");
+    Assert.True(Has(msgs, CommandValidation.PerSlotCapIneffective), "PerSlotCapIneffective");
+  }
+
+  // ==================== Детерминизм и дубли ===========================================
+
+  [Fact]
+  public void Validate_RepeatedCalls_ProduceIdenticalOrderAndContent()
+  {
+    var p = new LlamaServerParams
+    {
+      UBatch = 1024, Batch = 512, KvK = "q9_9", ModeIndex = 0, SplitMode = "tensor",
+      ContextConfig = new ContextConfig
+      {
+        Slots = 3, UnifiedKv = TriStateFlag.Off, Mode = ContextMode.TotalPool,
+        TotalContext = 200_000, PerSlotContextLimit = 200_000,
+        CacheIdleSlots = TriStateFlag.On, CacheRam = 0,
+      },
+    };
+    var g = Gguf(contextLength: 131_072);
+
+    var first = Validate(p, g).Select(m => $"{m.Severity}|{m.RuleId}|{m.Parameter}|{m.Text}").ToList();
+    var second = Validate(p, g).Select(m => $"{m.Severity}|{m.RuleId}|{m.Parameter}|{m.Text}").ToList();
+
+    Assert.Equal(first, second);
+  }
+
+  [Fact]
+  public void Validate_NoDuplicateRuleParameterPair()
+  {
+    // «Кухонная мойка»: много проблем одновременно → ни одна пара (RuleId, Parameter) не дублируется.
+    var p = new LlamaServerParams
+    {
+      UBatch = 1024, Batch = 512, KvK = "q9_9", KvV = "f64",
+      ModeIndex = 1, SplitMode = "layer", Split0 = 3, Split1 = 1, DevicesText = "CUDA0",
+      MtpAvailable = true, MtpChecked = true,
+      ContextConfig = new ContextConfig
+      {
+        Slots = 0, UnifiedKv = TriStateFlag.Off, Mode = ContextMode.TotalPool,
+        TotalContext = 200_000, PerSlotContextLimit = -1,
+        CacheIdleSlots = TriStateFlag.On, CacheRam = 0,
+      },
+    };
+    var msgs = Validate(p, Gguf(contextLength: 131_072, hasMtp: false));
+
+    var keys = msgs.Select(m => $"{m.RuleId}::{m.Parameter}").ToList();
+    Assert.Equal(keys.Count, keys.Distinct().Count());
+  }
+
+  // ==================== Baseline: дефолты не дают новых findings =======================
+
+  [Fact]
+  public void Validate_DefaultParamsWithLargeCtxModel_NoFindings()
+  {
+    // Дефолтный LlamaServerParams + модель с большим ctx: валидация молчит →
+    // baseline-состав предупреждений не меняется (критерий #4 ТЗ).
+    var p = new LlamaServerParams();
+    var msgs = Validate(p, Gguf(contextLength: 131_072));
+
+    Assert.Empty(msgs);
+  }
+
+  // ==================== Интеграция: дедупликация валидация ↔ baseline ================
+  // CommandWarnings.Build = findings (не покрытые baseline) + baseline. Тексты, которые
+  // совпадают с baseline (ubatch, cache-ram), не дублируются; порядок/состав baseline
+  // сохраняются побайтово.
+
+  [Fact]
+  public void Integration_UbatchGtBatch_NoDuplicateWithBaseline()
+  {
+    var p = new LlamaServerParams { UBatch = 1024, Batch = 512 };
+    var warnings = LlamaServerCommandBuilder.BuildWarnings(p, Gguf(contextLength: 131_072));
+
+    // Правило и baseline-эвристика дают идентичный текст → ровно одно вхождение.
+    var ubatchCount = warnings.Count(s => s.StartsWith("ubatch не должен", StringComparison.Ordinal));
+    Assert.Equal(1, ubatchCount);
+  }
+
+  [Fact]
+  public void Integration_CacheIdleSlotsWithoutRam_NoDuplicateWithBaseline()
+  {
+    var p = new LlamaServerParams { ContextConfig = new ContextConfig { Slots = 1, CacheIdleSlots = TriStateFlag.On, CacheRam = 0 } };
+    var warnings = LlamaServerCommandBuilder.BuildWarnings(p, Gguf(contextLength: 131_072));
+
+    var count = warnings.Count(s => s.StartsWith("--cache-idle-slots запрашивается", StringComparison.Ordinal));
+    Assert.Equal(1, count);
+  }
+
+  [Fact]
+  public void Integration_DefaultParams_BaselineCompositionUnchanged()
+  {
+    // Дефолты + модель с большим ctx: findings пусты → состав = ровно baseline (без новых сообщений).
+    var p = new LlamaServerParams();
+    var warnings = LlamaServerCommandBuilder.BuildWarnings(p, Gguf(contextLength: 131_072));
+
+    // В дефолтном наборе нет ни одного findings-специфического текста валидации.
+    Assert.DoesNotContain(warnings, s =>
+      s.StartsWith("Число слотов", StringComparison.Ordinal) ||
+      s.StartsWith("Лимит контекста на слот", StringComparison.Ordinal) ||
+      s.StartsWith("AUTO (--fit on) + split-mode tensor", StringComparison.Ordinal) ||
+      s.StartsWith("Тип KV", StringComparison.Ordinal));
+  }
+
+// __S03_PART2__
+}

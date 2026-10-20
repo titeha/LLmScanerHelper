@@ -141,6 +141,18 @@ public static class CommandWarnings
     if (p.UBatch > p.Batch)
       w.Add("ubatch не должен быть больше batch. Уменьши -ub или увеличь -b.");
 
+    // S03: findings валидации (Error/Warning/Info) — перед эвристическими подсказками.
+    // Добавляются только те, которые не покрыты уже сгенерированным baseline-сообщением
+    // (дедупликация по тексту): порядок и состав baseline сохраняются побайтово,
+    // дубли (ubatch, cache-ram) не повторяются.
+    var baselineTexts = new HashSet<string>(w, StringComparer.Ordinal);
+    var uniqueFindings = new List<string>();
+    foreach (var f in CommandValidation.Validate(p, g, cc))
+      if (baselineTexts.Add(f.Text))
+        uniqueFindings.Add(f.Text);
+    for (int i = uniqueFindings.Count - 1; i >= 0; i--)
+      w.Insert(0, uniqueFindings[i]);
+
     return w;
   }
 }
