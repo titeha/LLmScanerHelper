@@ -105,11 +105,13 @@ public class GgufParsingTests
         Assert.Equal("", g.IntegrityNote);
         Assert.Equal(layout.DataStart, g.DataStart);
         Assert.Equal(0L, g.DataStart % alignment);
-        long sum = g.EmbdSize + g.MtpSize + g.LayerSize.Sum() + g.UnknownBytes;
+        long sum = g.EmbdSize + g.MtpSize + g.LayerSize.Sum() + g.UnknownBytes + g.OutputHeadSize;
         Assert.Equal(layout.TotalTensorBytes, sum);
         Assert.Equal(420L, g.LayerSize[0]);
         Assert.Equal(34L, g.EmbdSize);
-        Assert.Equal(132L, g.UnknownBytes);
+        // D9: output.weight (lm_head) — отдельная статья учёта, а не «не учтённые байты».
+        Assert.Equal(0L, g.UnknownBytes);
+        Assert.Equal(132L, g.OutputHeadSize);
     }
 
     [Fact]

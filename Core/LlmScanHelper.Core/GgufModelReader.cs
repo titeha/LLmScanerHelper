@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.RegularExpressions;
+using LlmScanHelper.Models.Gguf;
 
 namespace LlmScanHelper.Models
 {
@@ -130,11 +131,12 @@ namespace LlmScanHelper.Models
         HasReasoning = shard0?.HasReasoning ?? false,
         HasChatTemplate = shard0?.HasChatTemplate ?? false,
         ToolSupport = shard0?.ToolSupport ?? ToolSupportKind.Unknown,
-        ToolEvidence = shard0?.ToolEvidence ?? ""
+        ToolEvidence = shard0?.ToolEvidence ?? "",
+        Reasoning = shard0?.Reasoning ?? GgufInfo.ReasoningUnknown
       };
 
       // Классификация и Σ nbytes по объединённому списку.
-      GgufInfo.ClassifyTensors(agg, tensors);
+      agg.ApplyAccounting(GgufTensorAccounting.Classify(agg.BlockCount, tensors));
 
       // Контрольное число split.tensors.count.
       if (declaredTensors >= 0 && tensors.Count != declaredTensors)
