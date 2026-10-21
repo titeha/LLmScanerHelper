@@ -76,7 +76,7 @@ public static class LlamaServerCommandBuilder
       sb.Append(" --split-mode layer");
       sb.Append(" --fit on");
 
-      var targets = FitTargets.CurrentFitTargetsMiB(p.Gpus, p.DevicesText, p.ReserveV100GiB, p.ReserveRtxGiB);
+      var targets = FitTargets.CurrentFitTargetsMiB(p.Gpus, p.DevicesText, p.ReserveComputeGiB, p.ReserveDesktopGiB);
       if (targets.Count > 0)
         sb.Append(" --fit-target ").Append(string.Join(",", targets));
     }
