@@ -52,8 +52,8 @@ namespace LlmScanHelper.Models
 
     public override string ToString() => $"{Id}: {Name} ({FreeMiB}/{TotalMiB} MiB free)";
 
-    public bool IsV100() => Name.Contains("V100", StringComparison.OrdinalIgnoreCase);
-    public bool IsDesktopRtx() => Name.Contains("GeForce", StringComparison.OrdinalIgnoreCase) ||
+    public bool IsComputeClass() => Name.Contains("V100", StringComparison.OrdinalIgnoreCase);
+    public bool IsDesktopClass() => Name.Contains("GeForce", StringComparison.OrdinalIgnoreCase) ||
                     Name.Contains("RTX", StringComparison.OrdinalIgnoreCase);
   }
 

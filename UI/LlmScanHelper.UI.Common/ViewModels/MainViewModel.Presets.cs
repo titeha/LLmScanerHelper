@@ -1,4 +1,5 @@
 using LlmScanHelper.Models;
+using LlmScanHelper.Models.Gpu;
 
 namespace LlmScanHelper.ViewModels
 {
@@ -9,9 +10,9 @@ namespace LlmScanHelper.ViewModels
   {
     // ==================== Пресеты ====================
 
-    private enum PresetDevices { Combined, V100Only, RtxOnly }
+    private enum PresetDevices { Combined, ComputeOnly, DesktopOnly }
 
-    private void ApplyBaseAuto(double rtxReserveGiB, PresetDevices devices)
+    private void ApplyBaseAuto(double desktopReserveGiB, PresetDevices devices)
     {
       _suppressSave = true;
       try
@@ -21,14 +22,10 @@ namespace LlmScanHelper.ViewModels
         KvV = "q8_0";
         Flash = "auto";
         ModeIndex = 0;
-        DevicesText = devices switch
-        {
-          PresetDevices.V100Only => FindV100Device(),
-          PresetDevices.RtxOnly => FindDesktopRtxDevice(),
-          _ => CombinedDevices()
-        };
-        ReserveV100GiB = AppDefaults.SafeReserveV100GiB;
-        ReserveRtxGiB = Math.Max(rtxReserveGiB, AppDefaults.MinDesktopReserveGiB);
+        // Выбор устройств по роли из каталога (S9 §4.6.21), а не поиском бренда в имени.
+        SelectPresetDevices(devices);
+        ReserveComputeGiB = AppDefaults.SafeReserveComputeGiB;
+        ReserveDesktopGiB = Math.Max(desktopReserveGiB, AppDefaults.MinDesktopReserveGiB);
         Batch = 2048;
         UBatch = 512;
         Slots = 1;
@@ -54,11 +51,47 @@ namespace LlmScanHelper.ViewModels
       SaveSoon();
     }
 
-    private void ApplyPresetRtxOnly() => ApplyBaseAuto(AppDefaults.SafeReserveRtxGiB, PresetDevices.RtxOnly);
+    /// <summary>
+    /// Выбор устройств по пресету из каталога по роли (S9 §4.6.21): вычислительная / рабочий стол / обе.
+    /// Если нужная роль не определена надёжно — устройство не подставляется молча, причина видна
+    /// в <see cref="MainViewModel.Gpu.PresetsLockedReason"/> (по образцу MtpLockReason).
+    /// </summary>
+    private void SelectPresetDevices(PresetDevices devices)
+    {
+      switch (devices)
+      {
+        case PresetDevices.ComputeOnly:
+          DevicesText = FindDeviceByRole(GpuRole.Compute, out var reason) ?? "";
+          PresetsLockedReason = reason;
+          break;
+        case PresetDevices.DesktopOnly:
+          DevicesText = FindDeviceByRole(GpuRole.Desktop, out reason) ?? "";
+          PresetsLockedReason = reason;
+          break;
+        default:
+        {
+          var compute = FindDeviceByRole(GpuRole.Compute, out var cr);
+          var desktop = FindDeviceByRole(GpuRole.Desktop, out var dr);
+          if (compute == null || desktop == null)
+          {
+            DevicesText = "";
+            PresetsLockedReason = cr ?? dr;
+          }
+          else
+          {
+            DevicesText = compute + "," + desktop;
+            PresetsLockedReason = "";
+          }
+          break;
+        }
+      }
+    }
+
+    private void ApplyPresetDesktopOnly() => ApplyBaseAuto(AppDefaults.SafeReserveDesktopGiB, PresetDevices.DesktopOnly);
 
     private void ApplyPresetQ8()
     {
-      ApplyBaseAuto(AppDefaults.SafeReserveRtxGiB, PresetDevices.Combined);
+      ApplyBaseAuto(AppDefaults.SafeReserveDesktopGiB, PresetDevices.Combined);
       _suppressSave = true;
       try
       {
@@ -72,9 +105,9 @@ namespace LlmScanHelper.ViewModels
       SaveSoon();
     }
 
-    private void ApplyPresetV100()
+    private void ApplyPresetComputeTuning()
     {
-      ApplyBaseAuto(AppDefaults.SafeReserveRtxGiB, PresetDevices.Combined);
+      ApplyBaseAuto(AppDefaults.SafeReserveDesktopGiB, PresetDevices.Combined);
       _suppressSave = true;
       try
       {

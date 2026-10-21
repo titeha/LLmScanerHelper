@@ -3,14 +3,19 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using LlmScanHelper.Models.Gpu;
+using LlmScanHelper.Models.Settings;
 
 namespace LlmScanHelper.Models.Command;
 
 /// <summary>
 /// Предупреждения, порождённые набором параметров команды llama-server (S2).
-/// Тело перенесено из LlamaServerCommandBuilder без переписывания текстов (динамизация хардкода — S8);
-/// добавлены новые тексты, порождённые новыми флагами (контекст/KV/слоты). Тексты намеренно «хардкодные»
-/// и ориентированные на пару 16+12 GB (V100 + RTX 3060) — см. протокол шага S2, п. 4.5.
+/// Тело перенесено из LlamaServerCommandBuilder без переписывания текстов;
+/// новые тексты, порождённые новыми флагами (контекст/KV/слоты).
+///
+/// S8b: предупреждения, ранее содержали жёсткий расчёт под конкретную пару карт владельца,
+/// теперь строятся из фактически обнаруженных устройств (GpuDeviceInfo) и их VRAM, а резерв/роль
+/// берутся через единую точку резолюции GpuReserveResolver. Никаких утверждений о конкретном железе
+/// пользователя из константов — только фактические данные опроса.
 /// </summary>
 public static class CommandWarnings
 {
@@ -44,8 +49,8 @@ public static class CommandWarnings
     if (p.MtpAvailable && p.MtpChecked)
     {
       w.Add("MTP создаёт дополнительный speculative context/cache. На пограничной по VRAM модели сначала измерь baseline без MTP, потом MTP.");
-      if (p.ModeIndex == 0 && p.ReserveV100GiB < 1.00)
-        w.Add("MTP добавляет speculative context/cache. На V100 запас <1 GiB может быть тесным; если увидишь OOM, первым делом увеличь резерв V100.");
+      if (p.ModeIndex == 0 && p.ReserveComputeGiB < 1.00)
+        w.Add("MTP добавляет speculative context/cache. На вычислительной карте запас <1 GiB может быть тесным; если увидишь OOM, первым делом увеличь резерв на ней.");
     }
 
     // ── S2: предупреждения по конфигу / unified KV / слотам ───────────────
@@ -88,17 +93,25 @@ public static class CommandWarnings
       w.Add(missing.Length > 0
         ? "Нужен весь набор шардов: " + missing +
           " — llama-server не загрузит модель, пока не будет на первом шарде (split.no == 0)."
-        : "Набор шардов повреждён (расхождение split.no/контрольных чисел) — llama-server не загрузит модель. Проверьте целостность файлов набора.");
+        : "Набор шардов повреждён (расхождение split.no/контрольных чисел) — llama-server не загрузит модель. Проверьте целостность файла набора.");
     }
+
+    // ── S8b: предупреждения по фактически обнаруженным GPU (динамика вместо хардкода железа) ──
+    // Резерв и роль каждого устройства — через единую точку резолюции GpuReserveResolver.
+    // В S8b каталog Devices ещё не подан в параметры, поэтому роль определяется предложением
+    // по имени ( с видимостью Unknown); каталоговая ветка включится на S9.
+    var resolutions = GpuReserveResolver.Resolve(
+        Array.Empty<DeviceSettings>(),
+        p.Gpus, p.ReserveComputeGiB, p.ReserveDesktopGiB, AppDefaults.MinDesktopReserveGiB);
 
     if (p.Gpus.Count > 0 && p.ModeIndex == 0)
     {
       long freeAfterMargin = 0;
       var devs = FitTargets.ParseDevices(p.DevicesText);
-      var targets = FitTargets.CurrentFitTargetsMiB(p.Gpus, p.DevicesText, p.ReserveV100GiB, p.ReserveRtxGiB);
+      var targets = FitTargets.CurrentFitTargetsMiB(p.Gpus, p.DevicesText, p.ReserveComputeGiB, p.ReserveDesktopGiB);
       for (int i = 0; i < devs.Count; i++)
       {
-        var gi = p.Gpus.FirstOrDefault(x => x.Id.Equals(devs[i], StringComparison.OrdinalIgnoreCase));
+        var gi = resolutions.FirstOrDefault(x => x.Id.Equals(devs[i], StringComparison.OrdinalIgnoreCase));
         if (gi == null) continue;
         int margin = i < targets.Count ? targets[i] : 1024;
         freeAfterMargin += Math.Max(0, gi.FreeMiB - margin);
@@ -106,37 +119,57 @@ public static class CommandWarnings
 
       double fileMiB = g.FileSize / MiB;
       if (fileMiB > freeAfterMargin)
-        w.Add($"GGUF ~{fileMiB / 1024.0:F1} GiB больше доступного GPU-бюджета после fit-target (~{freeAfterMargin / 1024.0:F1} GiB). Часть весов почти наверняка уйдёт на CPU — это главный кандидат на низкий tok/s.");
+        w.Add($"GGUF ~{fileMiB / 1024.0:F1} GiB больше доступного GPU-бюджета после fit-target (~{freeAfterMargin / 1024.0:F1} GiB). " +
+              $"Обнаруженные устройства: {DescribeDevices(resolutions)}. " +
+              "Часть весов почти наверняка уйдёт на CPU — это главный кандидат на низкий tok/s.");
     }
 
     if (p.ModeIndex == 0)
     {
       var devs = FitTargets.ParseDevices(p.DevicesText);
-      bool desktopIncluded = devs.Any(id =>
-      {
-        var gi = p.Gpus.FirstOrDefault(x => x.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
-        return gi != null && gi.IsDesktopRtx();
-      });
+      var selected = new HashSet<string>(devs, StringComparer.OrdinalIgnoreCase);
+      var desktopSelected = resolutions
+        .Where(r => selected.Contains(r.Id, StringComparer.OrdinalIgnoreCase) && r.Role == GpuRole.Desktop)
+        .ToList();
 
-      if (desktopIncluded)
+      if (desktopSelected.Count > 0)
       {
-        if (p.ReserveRtxGiB <= 2.00)
-          w.Add("AGGRESSIVE: desktop RTX оставляет только 2 GiB целевого запаса. Не открывай новые GPU-приложения во время работы модели; --fit-target не является hard-cap.");
-        else if (p.ReserveRtxGiB < 3.00)
-          w.Add("BALANCED: запас desktop RTX меньше SAFE 3 GiB. Используй только при стабильном наборе уже открытых приложений.");
+        foreach (var d in desktopSelected)
+        {
+          if (d.ReserveGiB <= AppDefaults.AggressiveReserveDesktopGiB)
+            w.Add($"AGGRESSIVE: {d.Name} оставляет только {d.ReserveGiB:F1} GiB целевого запаса. " +
+                  "Не открывай новые GPU-приложения во время работы модели; --fit-target не является hard-cap.");
+          else if (d.ReserveGiB < AppDefaults.SafeReserveDesktopGiB)
+            w.Add($"BALANCED: запас {d.Name} меньше SAFE {AppDefaults.SafeReserveDesktopGiB:F1} GiB. " +
+                  "Используй только при стабильном наборе уже открытых приложений.");
+        }
+      }
+      else if (resolutions.Any(r => selected.Contains(r.Id, StringComparer.OrdinalIgnoreCase) && r.Role != GpuRole.Unknown))
+      {
+      // Выбраны устройства с определённой ролью, но среди них нет «рабочего стола» (одна вычислительная карта).
+        w.Add("Выбранные устройства — без рабочего стола (или роли не определены): это самый безопасный режим для новой/подозрительной модели и исключает риск llama-offload на системное видеокарту.");
       }
       else
       {
-        w.Add("Desktop RTX не включена в --device: это самый безопасный режим для новой/подозрительной модели и исключает llama-offload на системную видеокарту.");
+        // Ни одного устройства с определённой ролью (роли не определены / GPU не опрошены).
+        if (p.Gpus.Count > 0)
+          w.Add("Среди выбранных устройств роли не определены — проверьте, что имени карт распознаны верно. " +
+                "Карта с рабочим столом в --device повышает риск llama-offload на новую/подозрительную модель.");
+        else
+          w.Add("GPU ещё не опрошены. Нажми «Обновить GPU» перед запуском, чтобы оценка свободной VRAM соответствовала текущему состоянию системы.");
       }
-
-      if (p.Gpus.Count == 0)
-        w.Add("GPU ещё не опрошены. Нажми «Обновить GPU» перед запуском, чтобы оценка свободной VRAM соответствовала текущему состоянию системы.");
     }
 
     string fn = p.SelectedModelDisplayName;
     if (fn.IndexOf("Q8", StringComparison.OrdinalIgnoreCase) >= 0)
-      w.Add("Q8 — кандидат на CPU offload в твоей текущей паре 16+12 GB (V100 + RTX 3060). Для агента обязательно сравни Q6/Q4 на той же задаче: меньший квант может оказаться не только быстрее, но и фактически полезнее.");
+    {
+      if (p.Gpus.Count > 0)
+        w.Add($"Q8 — кандидат на CPU offload. Обнаруженные устройства: {DescribeDevices(resolutions)}. " +
+              "Для агента обязательно сравни Q6/Q4 на той же задаче: меньший квант может оказаться не только быстрее, но и фактически полезнее.");
+      else
+        w.Add("Q8 — кандидат на CPU offload. GPU ещё не проверены — нажми «Обновить GPU чтобы оценка памяти соответствовала реальному железу. " +
+              "Для агента обязательно сравни Q6/Q4 на той же задаче: меньший квант может оказаться не только быстрее, но и факчески полезнее.");
+    }
 
     if (p.UBatch > p.Batch)
       w.Add("ubatch не должен быть больше batch. Уменьши -ub или увеличь -b.");
@@ -155,4 +188,20 @@ public static class CommandWarnings
 
     return w;
   }
+
+  /// <summary>
+  /// Перечисление обнаруженных устройств с VRAM и ролью для предупреждений. Роль Unknown показывается
+  /// открыто («роль не определена»), чтобы консерративный запас был видим, а не умолчанием.
+  /// </summary>
+  private static string DescribeDevices(IReadOnlyList<DeviceReserveResolution> res)
+    => string.Join(", ", res.Select(r => r.RoleUnknown
+      ? $"{r.Name} ({r.TotalMiB} MiB, роль не определена)"
+      : $"{r.Name} ({r.TotalMiB} MiB, {RoleLabel(r.Role)})"));
+
+  private static string RoleLabel(GpuRole role) => role switch
+  {
+    GpuRole.Compute => "вычислительная",
+    GpuRole.Desktop => "рабочий стол",
+    _ => "не определена",
+  };
 }

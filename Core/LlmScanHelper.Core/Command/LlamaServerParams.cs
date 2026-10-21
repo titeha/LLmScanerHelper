@@ -18,8 +18,8 @@ public sealed record LlamaServerParams
   public int ManualNgl { get; init; } = 0;
   public int Split0 { get; init; } = 3;
   public int Split1 { get; init; } = 1;
-  public double ReserveV100GiB { get; init; } = AppDefaults.SafeReserveV100GiB;
-  public double ReserveRtxGiB { get; init; } = AppDefaults.SafeReserveRtxGiB;
+  public double ReserveComputeGiB { get; init; } = AppDefaults.SafeReserveComputeGiB;
+  public double ReserveDesktopGiB { get; init; } = AppDefaults.SafeReserveDesktopGiB;
 
   // Модель / алиас / mmproj
   public string AliasText { get; init; } = AppDefaults.DefaultAlias;

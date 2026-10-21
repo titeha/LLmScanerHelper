@@ -13,11 +13,16 @@ namespace LlmScanHelper.Models
     public const string DefaultDevices = "CUDA0,CUDA1";
 
     // Пользовательские резервы задаём в GiB; в команду --fit-target они
-    // переводятся в MiB. Desktop RTX намеренно защищаем минимум 2 GiB.
-    public const double SafeReserveV100GiB = 0.50;
-    public const double SafeReserveRtxGiB = 3.00;
-    public const double BalancedReserveRtxGiB = 2.50;
-    public const double AggressiveReserveRtxGiB = 2.00;
+    // переводятся в MiB. Desktop намеренно защищаем минимум 2 GiB.
+
+    // Ролевые дефолты резервов (role-oriented, без привязки к бренду):
+    // Compute — вычислительная карта без WDDM; Desktop — карта с рабочим столом.
+    // Единая точка определения чисел — здесь, резолвер (GpuReserveResolver) их переиспользует.
+    public const double SafeReserveComputeGiB = 0.50;
+    public const double SafeReserveDesktopGiB = 3.00;
+    public const double BalancedReserveDesktopGiB = 2.50;
+    public const double AggressiveReserveDesktopGiB = 2.00;
+
     public const double MinDesktopReserveGiB = 2.00;
 
     public const int DefaultBatch = 2048;
