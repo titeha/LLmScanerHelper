@@ -1,7 +1,9 @@
 <UserControl x:Class="LlmScanHelper.Views.SettingsTabView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:t="clr-namespace:LlmScanHelper.Texts;assembly=LlmScanHelper.UI.Common">
+             xmlns:t="clr-namespace:LlmScanHelper.Texts;assembly=LlmScanHelper.UI.Common"
+             xmlns:lsc="clr-namespace:LlmScanHelper.Models.Command;assembly=LlmScanHelper.Core"
+             xmlns:mah="http://metro.mahapps.com/winfx/xaml/controls">
 
   <StackPanel Margin="10">
     <TextBlock Text="Каталоги моделей:"
@@ -31,5 +33,50 @@
     </StackPanel>
     <TextBlock Text="Сканируются все каталоги из списка; найденные модели объединяются."
                Style="{StaticResource HintText}" />
+
+    <!-- Редко используемые параметры сервера (S10 §4.1.4). -->
+    <GroupBox Header="Редко используемые параметры сервера"
+              Margin="0,12,0,0">
+      <StackPanel>
+        <!-- idle-слоты в prompt cache (RAM-backed, tri-state). -->
+        <StackPanel Style="{StaticResource Row}">
+          <TextBlock Text="--cache-idle-slots:"
+                     Style="{StaticResource Lbl}"
+                     MinWidth="190" />
+          <ComboBox Width="220"
+                    SelectedValue="{Binding CacheIdleSlots}"
+                    SelectedValuePath="Tag"
+                    ToolTip="{x:Static t:ToolTips.CacheIdleSlots}">
+            <ComboBoxItem Tag="{x:Static lsc:TriStateFlag.On}" Content="Включить" />
+            <ComboBoxItem Tag="{x:Static lsc:TriStateFlag.Off}" Content="Выключить" />
+            <ComboBoxItem Tag="{x:Static lsc:TriStateFlag.Default}" Content="По умолчанию" />
+          </ComboBox>
+        </StackPanel>
+        <!-- ctx-checkpoints: максимум чекпоинтов на слот. -->
+        <StackPanel Style="{StaticResource Row}">
+          <TextBlock Text="--ctx-checkpoints:"
+                     Style="{StaticResource Lbl}"
+                     MinWidth="190" />
+          <mah:NumericUpDown Width="120"
+                             Minimum="0"
+                             Maximum="1000000"
+                             Interval="1"
+                             Value="{Binding CtxCheckpoints}"
+                             ToolTip="{x:Static t:ToolTips.CtxCheckpoints}" />
+        </StackPanel>
+        <!-- checkpoint-min-step: минимальный шаг между чекпоинтами (токены). -->
+        <StackPanel Style="{StaticResource Row}">
+          <TextBlock Text="--checkpoint-min-step:"
+                     Style="{StaticResource Lbl}"
+                     MinWidth="190" />
+          <mah:NumericUpDown Width="120"
+                             Minimum="0"
+                             Maximum="10000000"
+                             Interval="1"
+                             Value="{Binding CheckpointMinStep}"
+                             ToolTip="{x:Static t:ToolTips.CheckpointMinStep}" />
+        </StackPanel>
+      </StackPanel>
+    </GroupBox>
   </StackPanel>
 </UserControl>

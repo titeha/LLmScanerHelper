@@ -1,10 +1,16 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:m="clr-namespace:LlmScanHelper.Models;assembly=LlmScanHelper.Core"
+             xmlns:lsc="clr-namespace:LlmScanHelper.Models.Command;assembly=LlmScanHelper.Core"
              xmlns:t="clr-namespace:LlmScanHelper.Texts;assembly=LlmScanHelper.UI.Common"
              xmlns:views="clr-namespace:LlmScanHelper.Views"
+             xmlns:converters="clr-namespace:Avalonia.Controls.Converters;assembly=Avalonia.Controls"
              x:Class="LlmScanHelper.Views.PanelTabView">
 
+  <UserControl.Resources>
+    <!-- Встроенный конвертер: enum → bool (сравнение с ConverterParameter). Не добавляет код (§3). -->
+    <converters:EnumToBoolConverter x:Key="CtxCvt" />
+  </UserControl.Resources>
   <DockPanel>
         <!-- Инструментальная полоса -->
         <DockPanel Dock="Top">
@@ -74,16 +80,34 @@
               </HeaderedContentControl>
 
               <!-- Контекст / KV / Attention -->
-              <HeaderedContentControl Header="Контекst / KV / Attention">
+              <HeaderedContentControl Header="Контекст / KV / Attention">
                 <StackPanel Margin="0,3,0,0">
+                  <!-- Режим задания контекста: option-D (SelectedValue+Tag), порядок = Order enum. -->
                   <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="Контекст:"
+                    <TextBlock Text="Режим контекста:"
+                               VerticalAlignment="Center"
+                               Margin="0,0,6,0"
+                               MinWidth="150" />
+                    <ComboBox x:Name="CtxMode"
+                              Width="320"
+                              SelectedValue="{Binding ContextMode}"
+                              SelectedValueBinding="{Binding Path=Tag, RelativeSource={RelativeSource Self}}"
+                              ToolTip.Tip="{x:Static t:ToolTips.ContextMode}">
+                      <ComboBoxItem Tag="{x:Static lsc:ContextMode.TotalPool}" Content="Общий пул (-c)" />
+                      <ComboBoxItem Tag="{x:Static lsc:ContextMode.PerSlotLimit}" Content="Лимит на слот (--kv-unified-per-slot)" />
+                      <ComboBoxItem Tag="{x:Static lsc:ContextMode.ModelDefault}" Content="По умолчанию модели" />
+                    </ComboBox>
+                  </StackPanel>
+                  <!-- Общий контекст (-c): активно только в режиме общего пула. -->
+                  <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="общий контекст (-c):"
                                VerticalAlignment="Center"
                                Margin="0,0,6,0"
                                MinWidth="150" />
                     <TextBox Width="90"
                              Text="{Binding Context}"
                              VerticalContentAlignment="Center"
+                             IsEnabled="{Binding ElementName=CtxMode, Path=SelectedValue, Converter={StaticResource CtxCvt}, ConverterParameter={x:Static lsc:ContextMode.TotalPool}}"
                              ToolTip.Tip="{x:Static t:ToolTips.Context}" />
                     <Slider Width="280"
                             Margin="8,0,0,0"
@@ -97,19 +121,66 @@
                                Margin="0,4,0,0"
                                VerticalAlignment="Center" />
                   </StackPanel>
+                  <!-- Лимит на слот: активно только в режиме лимита на слот. -->
+                  <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="лимит на slot:"
+                               VerticalAlignment="Center"
+                               Margin="0,0,6,0"
+                               MinWidth="150" />
+                    <TextBox Width="90"
+                             Text="{Binding PerSlotContextLimit}"
+                             VerticalContentAlignment="Center"
+                             IsEnabled="{Binding ElementName=CtxMode, Path=SelectedValue, Converter={StaticResource CtxCvt}, ConverterParameter={x:Static lsc:ContextMode.PerSlotLimit}}"
+                             ToolTip.Tip="{x:Static t:ToolTips.PerSlotContextLimit}" />
+                    <TextBlock Text="токенов"
+                               Foreground="#666666"
+                               Margin="0,4,0,0"
+                               VerticalAlignment="Center" />
+                  </StackPanel>
+                  <!-- Вычисляемый общий пул: только в режиме лимита на слот, только чтение. -->
+                  <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="общий пул:"
+                               VerticalAlignment="Center"
+                               Margin="0,0,6,0"
+                               MinWidth="150" />
+                    <TextBlock Text="{Binding ComputedTotalContextText}"
+                               Foreground="#006400"
+                               IsVisible="{Binding ElementName=CtxMode, Path=SelectedValue, Converter={StaticResource CtxCvt}, ConverterParameter={x:Static lsc:ContextMode.PerSlotLimit}}" />
+                    <TextBlock Text="вычисляется сервером, не отдельная настройка"
+                               Foreground="#666666"
+                               TextWrapping="Wrap"
+                               Margin="0,4,0,0"
+                               VerticalAlignment="Center" />
+                  </StackPanel>
+                  <!-- Unified KV: единый буфер на все слоты (tri-state). -->
+                  <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="unified KV:"
+                               VerticalAlignment="Center"
+                               Margin="0,0,6,0"
+                               MinWidth="150" />
+                    <ComboBox Width="200"
+                              SelectedValue="{Binding UnifiedKv}"
+                              SelectedValueBinding="{Binding Path=Tag, RelativeSource={RelativeSource Self}}"
+                              ToolTip.Tip="{x:Static t:ToolTips.UnifiedKv}">
+                      <ComboBoxItem Tag="{x:Static lsc:TriStateFlag.On}" Content="Включить" />
+                      <ComboBoxItem Tag="{x:Static lsc:TriStateFlag.Off}" Content="Выключить" />
+                      <ComboBoxItem Tag="{x:Static lsc:TriStateFlag.Default}" Content="По умолчанию" />
+                    </ComboBox>
+                  </StackPanel>
+                  <!-- KV K / KV V (9 вариантов) / FlashAttn. -->
                   <StackPanel Orientation="Horizontal">
                     <TextBlock Text="KV K:"
                                VerticalAlignment="Center"
                                Margin="0,0,6,0"
                                MinWidth="150" />
-                    <ComboBox Width="80"
+                    <ComboBox Width="95"
                               ItemsSource="{Binding KvOptions}"
                               SelectedItem="{Binding KvK}"
                               ToolTip.Tip="{x:Static t:ToolTips.KvK}" />
                     <TextBlock Text="KV V:"
                                VerticalAlignment="Center"
                                Margin="16,0,6,0" />
-                    <ComboBox Width="80"
+                    <ComboBox Width="95"
                               ItemsSource="{Binding KvOptions}"
                               SelectedItem="{Binding KvV}"
                               ToolTip.Tip="{x:Static t:ToolTips.KvV}" />
@@ -152,19 +223,19 @@
                               ToolTip.Tip="{x:Static t:ToolTips.SplitMode}" />
                   </StackPanel>
                   <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="AUTO резерв V100 GiB:"
+                    <TextBlock Text="AUTO резерв вычислительной GiB:"
                                VerticalAlignment="Center"
                                Margin="0,0,6,0"
                                MinWidth="150" />
                     <TextBox Width="90"
-                             Text="{Binding ReserveV100GiB}"
-                             ToolTip.Tip="{x:Static t:ToolTips.ReserveV100}" />
-                    <TextBlock Text="desktop RTX GiB:"
+                             Text="{Binding ReserveComputeGiB}"
+                             ToolTip.Tip="{x:Static t:ToolTips.ReserveCompute}" />
+                    <TextBlock Text="desktop GiB:"
                                VerticalAlignment="Center"
                                Margin="14,0,6,0" />
                     <TextBox Width="90"
-                             Text="{Binding ReserveRtxGiB}"
-                             ToolTip.Tip="{x:Static t:ToolTips.ReserveRtx}" />
+                             Text="{Binding ReserveDesktopGiB}"
+                             ToolTip.Tip="{x:Static t:ToolTips.ReserveDesktop}" />
                     <TextBlock Text="{Binding FitTargetsText}"
                                Foreground="#666666"
                                Margin="0,4,0,0"
@@ -204,6 +275,39 @@
                                Margin="0,4,0,0"
                                VerticalAlignment="Center" />
                   </StackPanel>
+                  <!-- Каталог устройств: роль и резерв для каждого устройства (S10 §4.1.2). -->
+                  <TextBlock Text="Каталог устройств:"
+                             Foreground="#400000"
+                             FontWeight="SemiBold"
+                             Margin="0,8,0,0" />
+                  <ItemsControl ItemsSource="{Binding CatalogItems}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <StackPanel Orientation="Horizontal">
+                          <TextBlock Text="{Binding Name}"
+                                     ToolTip.Tip="{Binding Id}"
+                                     MinWidth="180"
+                                     VerticalAlignment="Center" />
+                          <ComboBox Width="90"
+                                    SelectedItem="{Binding Role}"
+                                    ToolTip.Tip="Роль: compute — в inference-пуле; desktop — не участвует в расчёте.">
+                            <ComboBoxItem>compute</ComboBoxItem>
+                            <ComboBoxItem>desktop</ComboBoxItem>
+                          </ComboBox>
+                          <TextBox Width="90"
+                                   Text="{Binding ReserveGiB}"
+                                   ToolTip.Tip="{x:Static t:ToolTips.ReserveCompute}" />
+                          <TextBlock Text=" GiB"
+                                     Foreground="#666666"
+                                     VerticalAlignment="Center" />
+                          <!-- Detected: ✓ показывается, если устройство обнаружено (reactive без конвертера). -->
+                          <TextBlock Text="✓"
+                                     Foreground="#006400"
+                                     IsVisible="{Binding Detected}" />
+                        </StackPanel>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
                 </StackPanel>
               </HeaderedContentControl>
 
@@ -380,6 +484,61 @@
                                   ToolTip.Tip="{x:Static t:ToolTips.ReasonBudgetMessageEditor}" />
                         </StackPanel>
                       </StackPanel>
+                      <!-- Reasoning effort: свободное введение (или известный список сервера). -->
+                      <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="reasoning effort:"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,6,0" />
+                        <TextBox Width="300"
+                                 Text="{Binding ReasoningEffort}"
+                                 IsEnabled="{Binding IsReasoningControlsEnabled}"
+                                 ToolTip.Tip="{x:Static t:ToolTips.ReasoningEffort}" />
+                      </StackPanel>
+                      <!-- Reasoning preserve: tri-state (Default/On/Off). -->
+                      <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="reasoning preserve:"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,6,0" />
+                        <ComboBox Width="200"
+                                  SelectedValue="{Binding ReasoningPreserve}"
+                                  SelectedValueBinding="{Binding Path=Tag, RelativeSource={RelativeSource Self}}"
+                                  IsEnabled="{Binding IsReasoningControlsEnabled}"
+                                  ToolTip.Tip="{x:Static t:ToolTips.ReasoningPreserve}">
+                          <ComboBoxItem Tag="{x:Static lsc:TriStateFlag.On}" Content="Включить" />
+                          <ComboBoxItem Tag="{x:Static lsc:TriStateFlag.Off}" Content="Выключить" />
+                          <ComboBoxItem Tag="{x:Static lsc:TriStateFlag.Default}" Content="По умолчанию" />
+                        </ComboBox>
+                      </StackPanel>
+                    </StackPanel>
+                  </Expander>
+
+                  <Expander Header="Дополнительно (--kv-unoffload / --cache-ram)" IsExpanded="True" Margin="0,6,0,0">
+                    <StackPanel Margin="0,3,0,0">
+                      <!-- KV offload: буфер KV выносится на CPU (tri-state). -->
+                      <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="--kv-unoffload:"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,6,0"
+                                   MinWidth="150" />
+                        <ComboBox Width="200"
+                                  SelectedValue="{Binding KvOffload}"
+                                  SelectedValueBinding="{Binding Path=Tag, RelativeSource={RelativeSource Self}}"
+                                  ToolTip.Tip="{x:Static t:ToolTips.KvOffload}">
+                          <ComboBoxItem Tag="{x:Static lsc:TriStateFlag.On}" Content="Включить" />
+                          <ComboBoxItem Tag="{x:Static lsc:TriStateFlag.Off}" Content="Выключить" />
+                          <ComboBoxItem Tag="{x:Static lsc:TriStateFlag.Default}" Content="По умолчанию" />
+                        </ComboBox>
+                      </StackPanel>
+                      <!-- Cache RAM: резерв ОЗУ под KV-буфер слотов (не GPU). -->
+                      <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="--cache-ram (ГБ):"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,6,0"
+                                   MinWidth="150" />
+                        <TextBox Width="100"
+                                 Text="{Binding CacheRam}"
+                                 ToolTip.Tip="{x:Static t:ToolTips.CacheRam}" />
+                      </StackPanel>
                     </StackPanel>
                   </Expander>
 
@@ -489,13 +648,13 @@
               <HeaderedContentControl Header="Presets">
                 <StackPanel Margin="0,3,0,0">
                   <WrapPanel>
-                    <Button Content="V100 ONLY — новая модель"
-                            Command="{Binding PresetV100OnlyCommand}"
+                    <Button Content="Только вычислительная — новая модель"
+                            Command="{Binding PresetComputeOnlyCommand}"
                             Margin="0,0,6,6" Padding="8,4" />
-                    <Button Content="RTX ONLY — без V100"
-                            Command="{Binding PresetRtxOnlyCommand}"
+                    <Button Content="Только с рабочим столом — без вычислительной"
+                            Command="{Binding PresetDesktopOnlyCommand}"
                             Margin="0,0,6,6" Padding="8,4" />
-                    <Button Content="SAFE — RTX резерв 3.0 GiB"
+                    <Button Content="SAFE — desktop резерв 3.0 GiB"
                             Command="{Binding PresetSafeCommand}"
                             Margin="0,0,6,6" Padding="8,4" />
                     <Button Content="BALANCED — 2.5 GiB"
@@ -509,8 +668,8 @@
                     <Button Content="Q8 SAFE — меньше batch"
                             Command="{Binding PresetQ8Command}"
                             Margin="0,0,6,6" Padding="8,4" />
-                    <Button Content="V100 ubatch=64 EXP"
-                            Command="{Binding PresetV100Command}"
+                    <Button Content="Вычислительная ubatch=64 EXP"
+                            Command="{Binding PresetComputeTuningCommand}"
                             Margin="0,0,6,6" Padding="8,4" />
                   </WrapPanel>
                 </StackPanel>

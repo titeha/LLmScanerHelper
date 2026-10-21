@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:t="clr-namespace:LlmScanHelper.Texts;assembly=LlmScanHelper.UI.Common"
+             xmlns:lsc="clr-namespace:LlmScanHelper.Models.Command;assembly=LlmScanHelper.Core"
              x:Class="LlmScanHelper.Views.SettingsTabView">
 
   <StackPanel Margin="10">
@@ -31,5 +32,41 @@
     </StackPanel>
     <TextBlock Text="Сканируются все каталоги из списка; найденные модели объединяются."
                FontSize="13" Foreground="DimGray" />
+
+    <TextBlock Text="Настройки сервера:"
+               FontSize="13"
+               Margin="0,10,0,4" />
+    <!-- idle-слоты в prompt cache (RAM-backed, tri-state). -->
+    <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+      <TextBlock Text="--cache-idle-slots:"
+                 VerticalAlignment="Center"
+                 MinWidth="190" />
+      <ComboBox Width="220"
+                SelectedValue="{Binding CacheIdleSlots}"
+                SelectedValueBinding="{Binding Path=Tag, RelativeSource={RelativeSource Self}}"
+                ToolTip.Tip="{x:Static t:ToolTips.CacheIdleSlots}">
+        <ComboBoxItem Tag="{x:Static lsc:TriStateFlag.On}" Content="Включить" />
+        <ComboBoxItem Tag="{x:Static lsc:TriStateFlag.Off}" Content="Выключить" />
+        <ComboBoxItem Tag="{x:Static lsc:TriStateFlag.Default}" Content="По умолчанию" />
+      </ComboBox>
+    </StackPanel>
+    <!-- ctx-checkpoints: максимум чекпоинтов на слот. -->
+    <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+      <TextBlock Text="--ctx-checkpoints:"
+                 VerticalAlignment="Center"
+                 MinWidth="190" />
+      <TextBox Width="120"
+               Text="{Binding CtxCheckpoints}"
+               ToolTip.Tip="{x:Static t:ToolTips.CtxCheckpoints}" />
+    </StackPanel>
+    <!-- checkpoint-min-step: минимальный шаг между чекпоинтами (токены). -->
+    <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+      <TextBlock Text="--checkpoint-min-step:"
+                 VerticalAlignment="Center"
+                 MinWidth="190" />
+      <TextBox Width="120"
+               Text="{Binding CheckpointMinStep}"
+               ToolTip.Tip="{x:Static t:ToolTips.CheckpointMinStep}" />
+    </StackPanel>
   </StackPanel>
 </UserControl>

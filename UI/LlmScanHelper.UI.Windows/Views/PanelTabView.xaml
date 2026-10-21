@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mah="http://metro.mahapps.com/winfx/xaml/controls"
              xmlns:m="clr-namespace:LlmScanHelper.Models;assembly=LlmScanHelper.Core"
+             xmlns:lsc="clr-namespace:LlmScanHelper.Models.Command;assembly=LlmScanHelper.Core"
              xmlns:t="clr-namespace:LlmScanHelper.Texts;assembly=LlmScanHelper.UI.Common"
              xmlns:ctrl="clr-namespace:LlmScanHelper.Controls">
 
@@ -93,16 +94,45 @@
               <!-- Контекст / KV / Attention -->
               <GroupBox Header="Контекст / KV / Attention">
                 <StackPanel>
+                  <!-- Режим задания контекста: общий пул -c / лимит на слот / из модели. -->
                   <StackPanel Style="{StaticResource Row}">
-                    <TextBlock Text="Контекст:"
+                    <TextBlock Text="Режим контекста:"
+                               Style="{StaticResource Lbl}"
+                               MinWidth="150" />
+                    <!-- Режим контекста: option-D (SelectedValue+Tag), порядок = Order enum. -->
+                    <ComboBox x:Name="CtxMode"
+                              Width="320"
+                              SelectedValue="{Binding ContextMode}"
+                              SelectedValuePath="Tag"
+                              ToolTip="{x:Static t:ToolTips.ContextMode}">
+                      <ComboBoxItem Tag="{x:Static lsc:ContextMode.TotalPool}" Content="Общий пул (-c)" />
+                      <ComboBoxItem Tag="{x:Static lsc:ContextMode.PerSlotLimit}" Content="Лимит на слот (--kv-unified-per-slot)" />
+                      <ComboBoxItem Tag="{x:Static lsc:ContextMode.ModelDefault}" Content="По умолчанию модели" />
+                    </ComboBox>
+                  </StackPanel>
+                  <!-- Общий контекст (-c): активно только в режиме общего пула. -->
+                  <StackPanel Style="{StaticResource Row}">
+                    <TextBlock Text="общий контекст (-c):"
                                Style="{StaticResource Lbl}"
                                MinWidth="150" />
                     <TextBox Width="90"
                              Text="{Binding Context, UpdateSourceTrigger=LostFocus}"
                              VerticalContentAlignment="Center"
-                             ctrl:TextBoxHelpers.CommitOnEnter="True"
-                             ToolTip="{x:Static t:ToolTips.Context}" />
-                    <Slider Width="280"
+                             ctrl:TextBoxHelpers.CommitOnEnter="True">
+                      <TextBox.Style>
+                        <Style TargetType="TextBox">
+                          <Setter Property="IsEnabled" Value="False" />
+                          <Style.Triggers>
+                            <!-- «Общий пул» — первый элемент режима (SelectedIndex 0). -->
+                            <DataTrigger Binding="{Binding ElementName=CtxMode, Path=SelectedIndex}"
+                                         Value="0">
+                              <Setter Property="IsEnabled" Value="True" />
+                            </DataTrigger>
+                          </Style.Triggers>
+                        </Style>
+                      </TextBox.Style>
+                    </TextBox>
+                    <Slider Width="200"
                             Margin="8,0,0,0"
                             Minimum="1024"
                             Maximum="{Binding MaxContext}"
@@ -116,18 +146,84 @@
                                Margin="8,0,0,0"
                                VerticalAlignment="Center" />
                   </StackPanel>
+                  <!-- Лимит на слот: активно только в режиме лимита на слот. -->
+                  <StackPanel Style="{StaticResource Row}">
+                    <TextBlock Text="лимит на slot:"
+                               Style="{StaticResource Lbl}"
+                               MinWidth="150" />
+                    <TextBox Width="90"
+                             Text="{Binding PerSlotContextLimit, UpdateSourceTrigger=LostFocus}"
+                             VerticalContentAlignment="Center"
+                             ctrl:TextBoxHelpers.CommitOnEnter="True">
+                      <TextBox.Style>
+                        <Style TargetType="TextBox">
+                          <Setter Property="IsEnabled" Value="False" />
+                          <Style.Triggers>
+                            <!-- «Лимит на слот» — второй элемент режима (SelectedIndex 1). -->
+                            <DataTrigger Binding="{Binding ElementName=CtxMode, Path=SelectedIndex}"
+                                         Value="1">
+                              <Setter Property="IsEnabled" Value="True" />
+                            </DataTrigger>
+                          </Style.Triggers>
+                        </Style>
+                      </TextBox.Style>
+                    </TextBox>
+                    <TextBlock Text="токенов"
+                               Style="{StaticResource HintText}"
+                               Margin="8,0,0,0"
+                               VerticalAlignment="Center" />
+                  </StackPanel>
+                  <!-- Вычисляемый общий пул: только в режиме лимита на слот, только чтение. -->
+                  <StackPanel Style="{StaticResource Row}">
+                    <TextBlock Text="общий пул:"
+                               Style="{StaticResource Lbl}"
+                               MinWidth="150" />
+                    <TextBlock Text="{Binding ComputedTotalContextText, Mode=OneWay}"
+                              VerticalAlignment="Center">
+                      <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                          <Setter Property="Visibility" Value="Collapsed" />
+                          <Style.Triggers>
+                            <DataTrigger Binding="{Binding ElementName=CtxMode, Path=SelectedIndex}"
+                                         Value="1">
+                              <Setter Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                          </Style.Triggers>
+                        </Style>
+                      </TextBlock.Style>
+                    </TextBlock>
+                    <TextBlock Text="вычисляется сервером, не отдельная настройка"
+                               Style="{StaticResource HintText}"
+                               Margin="8,0,0,0"
+                               VerticalAlignment="Center" />
+                  </StackPanel>
+                  <!-- Unified KV: единый буфер на все слоты (tri-state). -->
+                  <StackPanel Style="{StaticResource Row}">
+                    <TextBlock Text="unified KV:"
+                               Style="{StaticResource Lbl}"
+                               MinWidth="150" />
+                    <ComboBox Width="200"
+                              SelectedValue="{Binding UnifiedKv}"
+                              SelectedValuePath="Tag"
+                              ToolTip="{x:Static t:ToolTips.UnifiedKv}">
+                      <ComboBoxItem Tag="{x:Static lsc:TriStateFlag.On}" Content="Включить" />
+                      <ComboBoxItem Tag="{x:Static lsc:TriStateFlag.Off}" Content="Выключить" />
+                      <ComboBoxItem Tag="{x:Static lsc:TriStateFlag.Default}" Content="По умолчанию" />
+                    </ComboBox>
+                  </StackPanel>
+                  <!-- KV K / KV V (9 вариантов) / FlashAttn. -->
                   <StackPanel Style="{StaticResource Row}">
                     <TextBlock Text="KV K:"
                                Style="{StaticResource Lbl}"
                                MinWidth="150" />
-                    <ComboBox Width="80"
+                    <ComboBox Width="95"
                               ItemsSource="{Binding KvOptions}"
                               SelectedItem="{Binding KvK}"
                               ToolTip="{x:Static t:ToolTips.KvK}" />
                     <TextBlock Text="KV V:"
                                Style="{StaticResource Lbl}"
                                Margin="16,0,6,0" />
-                    <ComboBox Width="80"
+                    <ComboBox Width="95"
                               ItemsSource="{Binding KvOptions}"
                               SelectedItem="{Binding KvV}"
                               ToolTip="{x:Static t:ToolTips.KvV}" />
@@ -170,7 +266,7 @@
                               ToolTip="{x:Static t:ToolTips.SplitMode}" />
                   </StackPanel>
                   <StackPanel Style="{StaticResource Row}">
-                    <TextBlock Text="AUTO резерв V100 GiB:"
+                    <TextBlock Text="AUTO резерв вычислительной GiB:"
                                Style="{StaticResource Lbl}"
                                MinWidth="150" />
                     <mah:NumericUpDown Width="90"
@@ -178,10 +274,10 @@
                                     Maximum="8"
                                     Interval="0.25"
                                     StringFormat="0.00"
-                                    Value="{Binding ReserveV100GiB}"
+                                    Value="{Binding ReserveComputeGiB}"
                                     IsEnabled="{Binding AutoModeActive}"
-                                    ToolTip="{x:Static t:ToolTips.ReserveV100}" />
-                    <TextBlock Text="desktop RTX GiB:"
+                                    ToolTip="{x:Static t:ToolTips.ReserveCompute}" />
+                    <TextBlock Text="desktop GiB:"
                                Style="{StaticResource Lbl}"
                                Margin="14,0,6,0" />
                     <mah:NumericUpDown Width="90"
@@ -189,9 +285,9 @@
                                     Maximum="8"
                                     Interval="0.25"
                                     StringFormat="0.00"
-                                    Value="{Binding ReserveRtxGiB}"
+                                    Value="{Binding ReserveDesktopGiB}"
                                     IsEnabled="{Binding AutoModeActive}"
-                                    ToolTip="{x:Static t:ToolTips.ReserveRtx}" />
+                                    ToolTip="{x:Static t:ToolTips.ReserveDesktop}" />
                     <TextBlock Text="{Binding FitTargetsText}"
                                Foreground="DarkGreen"
                                Margin="14,0,0,0"
@@ -239,6 +335,52 @@
                                VerticalAlignment="Center" />
                   </StackPanel>
                 </StackPanel>
+              </GroupBox>
+
+              <!-- Каталог устройств: роль и резерв для каждого устройства (S10 §4.1.2). -->
+              <GroupBox Header="Каталог устройств">
+                <ItemsControl ItemsSource="{Binding CatalogItems}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <StackPanel Style="{StaticResource Row}">
+                        <TextBlock Text="{Binding Name}"
+                                   ToolTip="{Binding Id}"
+                                   MinWidth="180"
+                                   VerticalAlignment="Center" />
+                        <ComboBox Width="90"
+                                  SelectedItem="{Binding Role}"
+                                  ToolTip="Роль: compute — в inference-пуле; desktop — не участвует в расчёте.">
+                          <ComboBoxItem>compute</ComboBoxItem>
+                          <ComboBoxItem>desktop</ComboBoxItem>
+                        </ComboBox>
+                        <mah:NumericUpDown Width="80"
+                                           Minimum="0"
+                                           Maximum="64"
+                                           Interval="0.25"
+                                           StringFormat="0.00"
+                                           Value="{Binding ReserveGiB}"
+                                           ToolTip="{x:Static t:ToolTips.ReserveCompute}" />
+                        <TextBlock Text=" GiB"
+                                   Style="{StaticResource HintText}"
+                                   VerticalAlignment="Center" />
+                        <TextBlock Width="18"
+                                   ToolTip="обнаружена в последнем опросе">
+                          <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                              <Setter Property="Text" Value="&#x2717;" />
+                              <Style.Triggers>
+                                <DataTrigger Binding="{Binding Detected}"
+                                             Value="True">
+                                  <Setter Property="Text" Value="&#x2713;" />
+                                </DataTrigger>
+                              </Style.Triggers>
+                            </Style>
+                          </TextBlock.Style>
+                        </TextBlock>
+                      </StackPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
               </GroupBox>
 
               <!-- Производительность / агент -->
@@ -454,6 +596,62 @@
                                   ToolTip="{x:Static t:ToolTips.ReasonBudgetMessageEditor}" />
                         </StackPanel>
                       </StackPanel>
+                      <!-- Reasoning effort: свободное введение (или известный список сервера). -->
+                      <StackPanel Style="{StaticResource Row}">
+                        <TextBlock Text="reasoning effort:"
+                                   Style="{StaticResource Lbl}" />
+                        <TextBox Width="300"
+                                 Text="{Binding ReasoningEffort, UpdateSourceTrigger=LostFocus}"
+                                 IsEnabled="{Binding IsReasoningControlsEnabled}"
+                                 ctrl:TextBoxHelpers.CommitOnEnter="True"
+                                 ToolTip="{x:Static t:ToolTips.ReasoningEffort}" />
+                      </StackPanel>
+                      <!-- Reasoning preserve: tri-state (Default/On/Off). -->
+                      <StackPanel Style="{StaticResource Row}">
+                        <TextBlock Text="reasoning preserve:"
+                                   Style="{StaticResource Lbl}" />
+                        <ComboBox Width="200"
+                                  SelectedValue="{Binding ReasoningPreserve}"
+                                  SelectedValuePath="Tag"
+                                  IsEnabled="{Binding IsReasoningControlsEnabled}"
+                                  ToolTip="{x:Static t:ToolTips.ReasoningPreserve}">
+                          <ComboBoxItem Tag="{x:Static lsc:TriStateFlag.On}" Content="Включить" />
+                          <ComboBoxItem Tag="{x:Static lsc:TriStateFlag.Off}" Content="Выключить" />
+                          <ComboBoxItem Tag="{x:Static lsc:TriStateFlag.Default}" Content="По умолчанию" />
+                        </ComboBox>
+                      </StackPanel>
+                    </StackPanel>
+                  </Expander>
+
+                  <Expander Header="Дополнительно (--kv-unoffload / --cache-ram)"
+                            IsExpanded="True"
+                            Margin="0,6,0,0">
+                    <StackPanel>
+                      <!-- KV offload: буфер KV выносится на CPU (tri-state). -->
+                      <StackPanel Style="{StaticResource Row}">
+                        <TextBlock Text="--kv-unoffload:"
+                                   Style="{StaticResource Lbl}"
+                                   MinWidth="150" />
+                        <ComboBox Width="200"
+                                  SelectedValue="{Binding KvOffload}"
+                                  SelectedValuePath="Tag"
+                                  ToolTip="{x:Static t:ToolTips.KvOffload}">
+                          <ComboBoxItem Tag="{x:Static lsc:TriStateFlag.On}" Content="Включить" />
+                          <ComboBoxItem Tag="{x:Static lsc:TriStateFlag.Off}" Content="Выключить" />
+                          <ComboBoxItem Tag="{x:Static lsc:TriStateFlag.Default}" Content="По умолчанию" />
+                        </ComboBox>
+                      </StackPanel>
+                      <!-- Cache RAM: резерв ОЗУ под KV-буфер слотов (не GPU). -->
+                      <StackPanel Style="{StaticResource Row}">
+                        <TextBlock Text="--cache-ram (ГБ):"
+                                   Style="{StaticResource Lbl}"
+                                   MinWidth="150" />
+                        <mah:NumericUpDown Width="100"
+                                           Minimum="0"
+                                           Maximum="1024"
+                                           Value="{Binding CacheRam}"
+                                           ToolTip="{x:Static t:ToolTips.CacheRam}" />
+                      </StackPanel>
                     </StackPanel>
                   </Expander>
 
@@ -603,13 +801,13 @@
               <GroupBox Header="Пресеты">
                 <StackPanel>
                   <WrapPanel>
-                    <Button Content="V100 ONLY — новая модель"
-                            Command="{Binding PresetV100OnlyCommand}"
+                    <Button Content="Только вычислительная — новая модель"
+                            Command="{Binding PresetComputeOnlyCommand}"
                             Style="{StaticResource PresetButton}" />
-                    <Button Content="RTX ONLY — без V100"
-                            Command="{Binding PresetRtxOnlyCommand}"
+                    <Button Content="Только с рабочим столом — без вычислительной"
+                            Command="{Binding PresetDesktopOnlyCommand}"
                             Style="{StaticResource PresetButton}" />
-                    <Button Content="SAFE — RTX резерв 3.0 GiB"
+                    <Button Content="SAFE — desktop резерв 3.0 GiB"
                             Command="{Binding PresetSafeCommand}"
                             Style="{StaticResource PresetButton}" />
                     <Button Content="BALANCED — 2.5 GiB"
@@ -623,8 +821,8 @@
                     <Button Content="Q8 SAFE — меньше batch"
                             Command="{Binding PresetQ8Command}"
                             Style="{StaticResource PresetButton}" />
-                    <Button Content="V100 ubatch=64 EXP"
-                            Command="{Binding PresetV100Command}"
+                    <Button Content="Вычислительная ubatch=64 EXP"
+                            Command="{Binding PresetComputeTuningCommand}"
                             Style="{StaticResource PresetButton}" />
                   </WrapPanel>
                 </StackPanel>
