@@ -60,8 +60,10 @@ namespace LlmScanHelper.ViewModels
         Host = gp.Host;
         Port = Math.Clamp(gp.Port, 1024, 65535);
         DevicesText = gp.Devices;
-        ReserveV100GiB = gp.ReserveV100GiB;
-        ReserveRtxGiB = gp.ReserveRtxGiB;
+        // Маппинг имён v4→v5: в GlobalParams резервы переименованы (Compute/Desktop),
+        // а свойства VM ещё брендовые (S8). Перенос значений без изменения смысла.
+        ReserveComputeGiB = gp.ReserveComputeGiB;
+        ReserveDesktopGiB = gp.ReserveDesktopGiB;
         ModeIndex = Math.Clamp(gp.ModeIndex, 0, 1);
         if (SplitModeOptions.Contains(gp.SplitMode))
           SplitMode = gp.SplitMode;
@@ -78,6 +80,16 @@ namespace LlmScanHelper.ViewModels
         SsePing = Math.Clamp(gp.SsePing, 1, 300);
         Timeout = Math.Clamp(gp.Timeout, 60, 86400);
         Perf = gp.Perf;
+
+        // Контекст / KV-кэш (S9): загрузка из GlobalParams. 0/пусто в файле → VM-дефолт.
+        ContextMode = gp.Mode;
+        UnifiedKv = gp.UnifiedKv;
+        PerSlotContextLimit = Math.Max(0, gp.PerSlotContextLimit ?? 0);
+        CacheIdleSlots = gp.CacheIdleSlots;
+        KvOffload = gp.KvOffload;
+        CacheRam = Math.Max(0, gp.CacheRamMiB ?? 0);
+        CtxCheckpoints = Math.Max(0, gp.CtxCheckpoints ?? 0);
+        CheckpointMinStep = Math.Max(0, gp.CheckpointMinStep ?? 0);
 
         SamplingEnabled = gp.SamplingEnabled;
         Temp = Math.Clamp(gp.Temp, 0, 2);
@@ -107,8 +119,9 @@ namespace LlmScanHelper.ViewModels
       Host = Host,
       Port = Port,
       Devices = DevicesText,
-      ReserveV100GiB = ReserveV100GiB,
-      ReserveRtxGiB = ReserveRtxGiB,
+      // Маппинг имён v4→v5: записываем в новые поля GlobalParams из свойств VM.
+      ReserveComputeGiB = ReserveComputeGiB,
+      ReserveDesktopGiB = ReserveDesktopGiB,
       ModeIndex = ModeIndex,
       SplitMode = SplitMode,
       ManualNgl = ManualNgl,
@@ -133,7 +146,17 @@ namespace LlmScanHelper.ViewModels
       RepeatLastN = RepeatLastN,
       PresencePenalty = PresencePenalty,
       FrequencyPenalty = FrequencyPenalty,
-      Seed = Seed
+      Seed = Seed,
+      // Контекст / KV-кэш (S9): режим, unified, перслотный лимит, кэш и чекпоинты.
+      // 0/пусто в файле → VM-дефолт, билдер ставит серверные дефолты.
+      Mode = ContextMode,
+      UnifiedKv = UnifiedKv,
+      PerSlotContextLimit = PerSlotContextLimit > 0 ? (int?)PerSlotContextLimit : null,
+      CacheIdleSlots = CacheIdleSlots,
+      KvOffload = KvOffload,
+      CacheRamMiB = CacheRam > 0 ? (int?)CacheRam : null,
+      CtxCheckpoints = CtxCheckpoints > 0 ? (int?)CtxCheckpoints : null,
+      CheckpointMinStep = CheckpointMinStep > 0 ? (int?)CheckpointMinStep : null
     };
 
     private void FillModelSettings(ModelSettings ms)
@@ -157,6 +180,9 @@ namespace LlmScanHelper.ViewModels
       ms.UseJinja = JinjaChecked;   // ms.JinjaEdited — только из сеттера (ручная правка)
       ms.MmprojPath = SelectedMmproj?.FullPath ?? "";
       ms.MmprojEnabled = MmprojAvailable && MmprojChecked;
+      // Способности preserve/effort (S9): tri-state и строка усилия, сохраняются по-модельно.
+      ms.ReasoningPreserve = ReasoningPreserve;
+      ms.ReasoningEffort = ReasoningEffort;
     }
   }
 }

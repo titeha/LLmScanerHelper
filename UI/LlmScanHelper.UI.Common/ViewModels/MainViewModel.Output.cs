@@ -68,7 +68,7 @@ namespace LlmScanHelper.ViewModels
       }
 
       var est = LayerEstimator.Estimate(
-        g, _gpus, devs, FitTargets.CurrentFitTargetsMiB(_gpus, DevicesText, ReserveV100GiB, ReserveRtxGiB),
+        g, _gpus, devs, FitTargets.CurrentFitTargetsMiB(_gpus, DevicesText, ReserveComputeGiB, ReserveDesktopGiB),
         Context, KvK, KvV,
         useMtp: MtpAvailable && MtpChecked && g.HasMtp);
 
@@ -76,7 +76,7 @@ namespace LlmScanHelper.ViewModels
     }
 
     // Собирает record для LlamaServerCommandBuilder из свойств VM (один к одному).
-    private LlamaServerParams ToParams() => new()
+    internal LlamaServerParams ToParams() => new()
     {
       Host = Host, Port = Port, DevicesText = DevicesText, AliasText = AliasText,
       JinjaChecked = JinjaChecked, MmprojAvailable = MmprojAvailable, MmprojChecked = MmprojChecked,
@@ -92,7 +92,8 @@ namespace LlmScanHelper.ViewModels
       DraftP = DraftP, DraftK = DraftK, DraftV = DraftV,
       ReasoningMode = ReasoningMode, ReasonBudget = ReasonBudget,
       ReasonBudgetMessage = ReasonBudgetMessage,
-      Gpus = _gpus, ReserveV100GiB = ReserveV100GiB, ReserveRtxGiB = ReserveRtxGiB,
+      ContextConfig = BuildContextConfig(),
+      Gpus = _gpus, ReserveComputeGiB = ReserveComputeGiB, ReserveDesktopGiB = ReserveDesktopGiB,
       SelectedModelDisplayName = SelectedModel?.DisplayName ?? "",
     };
 

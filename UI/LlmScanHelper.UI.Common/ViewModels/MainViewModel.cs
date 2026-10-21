@@ -2,6 +2,8 @@ using System.Collections.ObjectModel;
 using System.Windows.Input;
 
 using LlmScanHelper.Models;
+using LlmScanHelper.Models.Command;
+using LlmScanHelper.Models.Kv;
 using LlmScanHelper.Models.Settings;
 using LlmScanHelper.Texts;
 using LlmScanHelper.UI.Services;
@@ -23,7 +25,9 @@ namespace LlmScanHelper.ViewModels
   /// </summary>
   public sealed partial class MainViewModel : ObservableObject
   {
-    private readonly SettingsStore _store = new();
+    // Not readonly — internal test hook UseSettingsStoreForTest swaps in a store backed by a
+    // temp settings file (VM-level roundtrip without touching settings.json next to the exe).
+    private SettingsStore _store = new();
     internal GgufInfo? _gguf;              // internal — для регрессионных тестов
     private List<GpuDeviceInfo> _gpus = new();
     internal string? _currentPath;         // путь текущей модели (ключ по-модельного профиля); internal — для тестов
@@ -55,13 +59,13 @@ namespace LlmScanHelper.ViewModels
       CopyCommandCommand = new RelayCommand(CopyToClipboard);
       CopyAliasCommand = new RelayCommand(CopyAliasToClipboard);
 
-      PresetV100OnlyCommand = new RelayCommand(() => ApplyBaseAuto(AppDefaults.SafeReserveRtxGiB, PresetDevices.V100Only));
-      PresetRtxOnlyCommand = new RelayCommand(ApplyPresetRtxOnly);
-      PresetSafeCommand = new RelayCommand(() => ApplyBaseAuto(AppDefaults.SafeReserveRtxGiB, PresetDevices.Combined));
-      PresetBalancedCommand = new RelayCommand(() => ApplyBaseAuto(AppDefaults.BalancedReserveRtxGiB, PresetDevices.Combined));
-      PresetAggressiveCommand = new RelayCommand(() => ApplyBaseAuto(AppDefaults.AggressiveReserveRtxGiB, PresetDevices.Combined));
+      PresetComputeOnlyCommand = new RelayCommand(() => ApplyBaseAuto(AppDefaults.SafeReserveDesktopGiB, PresetDevices.ComputeOnly));
+      PresetDesktopOnlyCommand = new RelayCommand(ApplyPresetDesktopOnly);
+      PresetSafeCommand = new RelayCommand(() => ApplyBaseAuto(AppDefaults.SafeReserveDesktopGiB, PresetDevices.Combined));
+      PresetBalancedCommand = new RelayCommand(() => ApplyBaseAuto(AppDefaults.BalancedReserveDesktopGiB, PresetDevices.Combined));
+      PresetAggressiveCommand = new RelayCommand(() => ApplyBaseAuto(AppDefaults.AggressiveReserveDesktopGiB, PresetDevices.Combined));
       PresetQ8Command = new RelayCommand(ApplyPresetQ8);
-      PresetV100Command = new RelayCommand(ApplyPresetV100);
+      PresetComputeTuningCommand = new RelayCommand(ApplyPresetComputeTuning);
 
       AddCatalogCommand = new AsyncRelayCommand(AddCatalogAsync);
       RemoveCatalogCommand = new RelayCommand(RemoveCatalog);
@@ -98,6 +102,25 @@ namespace LlmScanHelper.ViewModels
       // GPU НЕ опрашиваем автоматически (как в LINQPad-версии) — кнопка «Обновить GPU».
     }
 
+    /// <summary>
+    /// Внутренний тестовый хук (S9): подставлять хранилище настроек с заданным файлом и перезагрузить
+    /// глобальные параметры из него. Позволяет прогнать roundtrip save → load на временном файле,
+    /// без обращения к реальному settings.json рядом с exe и без утечки состояния между тестами.
+    /// </summary>
+    internal void UseSettingsStoreForTest(SettingsStore store)
+    {
+      _store = store;
+      _suppressSave = true;
+      try
+      {
+        ApplyGlobalFromStore();
+      }
+      finally
+      {
+        _suppressSave = false;
+      }
+    }
+
     // ==================== Модели ====================
 
     public ObservableCollection<ModelEntry> Models { get; } = new();
@@ -130,7 +153,9 @@ namespace LlmScanHelper.ViewModels
       set => Set(ref _statusText, value);
     }
 
-    public string[] KvOptions { get; } = { "f16", "q8_0", "q4_0" };
+    // Допустимые типы KV-кэша из help llama-server (9 значений, тот же порядок). Источник —
+    // Core (KvCacheTypes.Allowed): один каталог на всю программу, без второго списка в VM.
+    public string[] KvOptions { get; } = KvCacheTypes.Allowed.ToArray();
     public string[] FlashOptions { get; } = { "auto", "on", "off" };
     // ТЗ2: режим рассуждений (значения совпадают с флагом --reasoning).
     public string[] ReasoningModeOptions { get; } = { "auto", "on", "off" };
@@ -165,6 +190,129 @@ namespace LlmScanHelper.ViewModels
     private string _flash = "auto";
     public string Flash { get => _flash; set { if (Set(ref _flash, value)) SaveSoon(); } }
 
+    // ==================== Контекст: режим, слоты, unified KV, кэш (S9) ======
+    // Эти свойства мапятся в Core-record ContextConfig (один к одному) в BuildContextConfig().
+    // Режим задания контекста — enum из Core (единый источник); подписи — в массивах ниже,
+    // порядок совпадает с Order enum ContextMode { TotalPool, PerSlotLimit, ModelDefault }.
+    private ContextMode _contextMode = ContextMode.TotalPool;
+    public ContextMode ContextMode
+    {
+      get => _contextMode;
+      set
+      {
+        if (Set(ref _contextMode, value))
+        {
+          UpdateContextPoolLabel();   // вычисляемый пул пересчитывается при смене режима
+          SaveSoon();
+        }
+      }
+    }
+
+    /// <summary>Лимит контекста на один слот (--kv-unified-per-slot). 0 = не задавать.</summary>
+    private int _perSlotContextLimit;
+    public int PerSlotContextLimit
+    {
+      get => _perSlotContextLimit;
+      set { value = Math.Max(0, value); if (Set(ref _perSlotContextLimit, value)) { UpdateContextPoolLabel(); SaveSoon(); } }
+    }
+
+    /// <summary>Единый KV-буфер: по умолчанию флаг не эмитируется (сервер берёт свой дефолт).</summary>
+    private TriStateFlag _unifiedKv = TriStateFlag.Default;
+    public TriStateFlag UnifiedKv
+    {
+      get => _unifiedKv;
+      set { if (Set(ref _unifiedKv, value)) SaveSoon(); }
+    }
+
+    /// <summary>RAM-backed кэш в MiB (--cache-ram). 0 = дефолт сервера 8192.</summary>
+    private int _cacheRam = 0;
+    public int CacheRam
+    {
+      get => _cacheRam;
+      set { value = Math.Max(0, value); if (Set(ref _cacheRam, value)) SaveSoon(); }
+    }
+
+    /// <summary>Сохранять idle-слоты в prompt cache (tri-state: Default/On/Off).</summary>
+    private TriStateFlag _cacheIdleSlots = TriStateFlag.Default;
+    public TriStateFlag CacheIdleSlots
+    {
+      get => _cacheIdleSlots;
+      set { if (Set(ref _cacheIdleSlots, value)) SaveSoon(); }
+    }
+
+    /// <summary>Выгрузка KV-кэша на CPU (tri-state: Default/On/Off).</summary>
+    private TriStateFlag _kvOffload = TriStateFlag.Default;
+    public TriStateFlag KvOffload
+    {
+      get => _kvOffload;
+      set { if (Set(ref _kvOffload, value)) SaveSoon(); }
+    }
+
+    /// <summary>Максимум контекстных чекпоинтов на слот (--ctx-checkpoints). 0 = не задавать.</summary>
+    private int _ctxCheckpoints = 0;
+    public int CtxCheckpoints
+    {
+      get => _ctxCheckpoints;
+      set { value = Math.Max(0, value); if (Set(ref _ctxCheckpoints, value)) SaveSoon(); }
+    }
+
+    /// <summary>Минимальный шаг между чекпоинтами в токенах (--checkpoint-min-step). 0 = не задавать.</summary>
+    private int _checkpointMinStep = 0;
+    public int CheckpointMinStep
+    {
+      get => _checkpointMinStep;
+      set { value = Math.Max(0, value); if (Set(ref _checkpointMinStep, value)) SaveSoon(); }
+    }
+
+    /// <summary>Подписи режима контекста в порядке enum ContextMode (для ComboBox).</summary>
+    public IReadOnlyList<string> ContextModeLabels { get; } =
+      new[] { "Общий пул (-c)", "Лимит на слот (--kv-unified-per-slot)", "По умолчанию модели" };
+
+    /// <summary>Подписи tri-state в порядке enum TriStateFlag (Default, On, Off).</summary>
+    public IReadOnlyList<string> TriStateLabels { get; } =
+      new[] { "По умолчанию", "Включить", "Выключить" };
+
+    private string _computedPoolText = "";
+    /// <summary>Текст вычисляемого общего пула в per-slot режиме: «2 × 32768 = 65536». Пусто, если пул не вычисляется.</summary>
+    public string ComputedTotalContextText
+    {
+      get => _computedPoolText;
+      private set => Set(ref _computedPoolText, value);
+    }
+
+    /// <summary>Пересчитывать подпись вычисляемого пула: при смене режима / слотов / лимита на слот.</summary>
+    private void UpdateContextPoolLabel()
+    {
+      int? perSlot = _perSlotContextLimit > 0 ? (int?)_perSlotContextLimit : null;
+      if (_contextMode == ContextMode.PerSlotLimit && _slots > 0 && perSlot is { } l)
+        ComputedTotalContextText = $"{_slots} × {l} = {(long)_slots * l}";   // «2 × 32768 = 65536»
+      else
+        ComputedTotalContextText = "";
+    }
+
+    /// <summary>Собрать Core-record ContextConfig из свойств VM (один к одному, без логики). S9.</summary>
+    private ContextConfig BuildContextConfig()
+    {
+      int? totalCtx = _contextMode == ContextMode.TotalPool ? (int?)_context : null;  // -c только в TotalPool
+      int? perSlot = _perSlotContextLimit > 0 ? (int?)_perSlotContextLimit : null;
+      int? cacheRam = _cacheRam > 0 ? (int?)_cacheRam : null;
+      int? ctxCk = _ctxCheckpoints > 0 ? (int?)_ctxCheckpoints : null;
+      int? ckStep = _checkpointMinStep > 0 ? (int?)_checkpointMinStep : null;
+      return new ContextConfig
+      {
+        Slots = _slots > 0 ? (int?)_slots : null,
+        Mode = _contextMode,
+        UnifiedKv = _unifiedKv,
+        TotalContext = totalCtx,   // TotalPool → -c; PerSlotLimit/ModelDefault → не эмитировать
+        PerSlotContextLimit = perSlot,
+        CacheRam = cacheRam,
+        CacheIdleSlots = _cacheIdleSlots,
+        KvOffload = _kvOffload,
+        CtxCheckpoints = ctxCk,
+        CheckpointMinStep = ckStep,
+      };
+    }
+
     // ==================== Производительность / агент ====================
 
     private int _batch = AppDefaults.DefaultBatch;
@@ -174,7 +322,11 @@ namespace LlmScanHelper.ViewModels
     public int UBatch { get => _ubatch; set { if (Set(ref _ubatch, value)) SaveSoon(); } }
 
     private int _slots = AppDefaults.DefaultSlots;
-    public int Slots { get => _slots; set { if (Set(ref _slots, value)) SaveSoon(); } }
+    public int Slots
+    {
+      get => _slots;
+      set { if (Set(ref _slots, value)) { UpdateContextPoolLabel(); SaveSoon(); } }
+    }
 
     private int _threads = 0;
     public int Threads { get => _threads; set { if (Set(ref _threads, value)) SaveSoon(); } }
@@ -272,13 +424,13 @@ namespace LlmScanHelper.ViewModels
     public ICommand BuildCommandCommand { get; }
     public ICommand CopyCommandCommand { get; }
     public ICommand CopyAliasCommand { get; }
-    public ICommand PresetV100OnlyCommand { get; }
-    public ICommand PresetRtxOnlyCommand { get; }
+    public ICommand PresetComputeOnlyCommand { get; }
+    public ICommand PresetDesktopOnlyCommand { get; }
     public ICommand PresetSafeCommand { get; }
     public ICommand PresetBalancedCommand { get; }
     public ICommand PresetAggressiveCommand { get; }
     public ICommand PresetQ8Command { get; }
-    public ICommand PresetV100Command { get; }
+    public ICommand PresetComputeTuningCommand { get; }
     public ICommand AddCatalogCommand { get; }
     public ICommand RemoveCatalogCommand { get; }
     public ICommand EditCatalogCommand { get; }

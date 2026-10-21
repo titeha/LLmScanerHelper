@@ -1,14 +1,19 @@
 using System.Collections.ObjectModel;
 using System.IO;
 
+using System;
+
+using LlmScanHelper.Capabilities;
 using LlmScanHelper.Models;
+using LlmScanHelper.Models.Command;
 using LlmScanHelper.Models.Settings;
 using LlmScanHelper.Texts;
 
 namespace LlmScanHelper.ViewModels
 {
   /// <summary>
-  /// Частичный класс: информация о модели, загрузка модели, мультимодальность (mmproj).
+  /// Частичный класс: информация о модели, загрузка модели, мультимодальность (mmproj),
+  /// способности к reasoning/preserve/effort (S9).
   /// </summary>
   public sealed partial class MainViewModel
   {
@@ -43,6 +48,60 @@ namespace LlmScanHelper.ViewModels
 
     private string _infoReasoning = "-";
     public string InfoReasoning { get => _infoReasoning; private set => Set(ref _infoReasoning, value); }
+
+    // Способности preserve / effort — отдельными строками (S9). Tri-state «да/нет/?», как reasoning.
+    private string _infoPreserving = "-";
+    public string InfoPreserving { get => _infoPreserving; private set => Set(ref _infoPreserving, value); }
+
+    private string _infoEffort = "-";
+    public string InfoEffort { get => _infoEffort; private set => Set(ref _infoEffort, value); }
+
+    // Доказательства вердиктов — в тултипах (evidence + уверенность), см. ToolTips.*Detect.
+    private string _infoReasoningTooltip = "";
+    public string InfoReasoningTooltip { get => _infoReasoningTooltip; private set => Set(ref _infoReasoningTooltip, value); }
+
+    private string _infoPreservingTooltip = "";
+    public string InfoPreservingTooltip { get => _infoPreservingTooltip; private set => Set(ref _infoPreservingTooltip, value); }
+
+    private string _infoEffortTooltip = "";
+    public string InfoEffortTooltip { get => _infoEffortTooltip; private set => Set(ref _infoEffortTooltip, value); }
+
+    // Вердикты способностей (из GgufInfo.Reasoning) — для включения управления и reason-lock (S9).
+    private CapabilityState _reasoningState = CapabilityState.Unknown;
+    private CapabilityState _preserveState = CapabilityState.Unknown;
+    private CapabilityState _effortState = CapabilityState.Unknown;
+    private IReadOnlyList<string> _supportedEfforts = Array.Empty<string>();
+
+    // Пользовательские настройки (модельные) — сохраняются в ModelSettings (S9, §4.3).
+    // Preserve: tri-state (Default/On/Off). Unknown ≠ No — авто-подстановка роли не трогаем.
+    private TriStateFlag _reasoningPreserve = TriStateFlag.Default;
+    public TriStateFlag ReasoningPreserve
+    {
+      get => _reasoningPreserve;
+      set { if (Set(ref _reasoningPreserve, value)) SaveSoon(); }
+    }
+
+    // Effort: строка (серверный список или произвольное значение). Пусто = не задан.
+    private string _reasoningEffort = "";
+    public string ReasoningEffort
+    {
+      get => _reasoningEffort;
+      set { if (Set(ref _reasoningEffort, value)) SaveSoon(); }
+    }
+
+    /// <summary>Поддержка preserve подтверждена шаблоном (не Unknown) — можно не блокируя выбирать.</summary>
+    public bool IsReasoningPreserveConfirmed => _preserveState != CapabilityState.Unknown;
+
+    /// <summary>Причина блокировки preserve (пусто, если подтверждено) — по образцу MtpLockReason.</summary>
+    public string PreserveLockReason =>
+      IsReasoningPreserveConfirmed ? "" : "Поддержание reasoning не подтверждено шаблоном (вердикт ≠ «нет»).";
+
+    /// <summary>Список effort определён автоматически (supported + непустой список).</summary>
+    public bool IsReasoningEffortKnown => _effortState == CapabilityState.Yes && _supportedEfforts.Count > 0;
+
+    /// <summary>Причина, почему список effort не ограничен (пусто, если список известен).</summary>
+    public string EffortLockReason =>
+      IsReasoningEffortKnown ? "" : "Список effort не определён автоматически — значение может быть серверным.";
     // Новые свойства для имени файла и квантования
     private string _infoFileName = "-";
     public string InfoFileName { get => _infoFileName; private set => Set(ref _infoFileName, value); }
@@ -80,6 +139,13 @@ namespace LlmScanHelper.ViewModels
           InfoToolsFull = InfoMultimodal = InfoReasoning = "-";
         InfoQuantization = InfoShards = InfoShardWarning = InfoUnaccounted = "-";
         InfoToolsTooltip = "";
+        // Способности: очистить tri-state строки и доказательства, вернуть вердикты в «неизвестно».
+        InfoPreserving = InfoEffort = "-";
+        InfoReasoningTooltip = InfoPreservingTooltip = InfoEffortTooltip = "";
+        _reasoningState = _preserveState = _effortState = CapabilityState.Unknown;
+        _supportedEfforts = Array.Empty<string>();
+        ReasoningPreserve = TriStateFlag.Default;
+        ReasoningEffort = "";
         MtpAvailable = false;
         MtpChecked = false;
         ReasoningAvailable = false;
@@ -168,7 +234,13 @@ namespace LlmScanHelper.ViewModels
         else
           DraftV = "q8_0";
 
-        ReasoningAvailable = g.HasReasoning;
+        // Совместимо с HasReasoning, но читаем из ReasoningCapabilities (S9).
+        ReasoningAvailable = g.Reasoning.SupportsReasoning.State == CapabilityState.Yes;
+
+        // Способности preserve/effort — мапим из профиля модели (дефолты нейтральны: Default / "").
+        _reasoningPreserve = ms.ReasoningPreserve;
+        _reasoningEffort = string.IsNullOrWhiteSpace(ms.ReasoningEffort) ? "" : ms.ReasoningEffort;
+
         ReasoningMode = ReasoningModeOptions.Contains(ms.ReasoningMode)
           ? ms.ReasoningMode
           : AppDefaults.DefaultReasoningMode;
@@ -237,11 +309,73 @@ namespace LlmScanHelper.ViewModels
       InfoMultimodal = MmprojAvailable ? "да" : "нет";
       InfoReasoning = g.HasReasoning ? "да" : "нет";
 
+      ApplyReasoningInfo(g);
+
       InfoFileName = fileName;
       ApplyQuantizationInfo(g, fileName);
       ApplyShardInfo(g);
       ApplyUnaccountedInfo(g);
     }
+
+    // ==================== Способности reasoning/preserve/effort (S9) ======
+
+    /// <summary>Вывести tri-state вердикты способностей из ReasoningCapabilities в инфо-строки.</summary>
+    private void ApplyReasoningInfo(GgufInfo g)
+    {
+      var caps = g.Reasoning;
+      _reasoningState = caps.SupportsReasoning.State;
+      _preserveState = caps.SupportsPreserveReasoning.State;
+      _effortState = caps.SupportsReasoningEffort.State;
+      _supportedEfforts = caps.SupportedEfforts;
+
+      InfoReasoning = FormatVerdict(_reasoningState);
+      InfoPreserving = FormatVerdict(_preserveState);
+      // Effort: «список: a, b» (известен список), «не определён» (supported, но список неясен),
+      // «нет» / «?» иначе. Unknown ≠ нет (С9): список не равен отсутствию поддержки.
+      InfoEffort = _effortState == CapabilityState.Yes && _supportedEfforts.Count > 0
+        ? "список: " + string.Join(", ", _supportedEfforts)
+        : _effortState == CapabilityState.Yes
+          ? "не определён"
+          : FormatVerdict(_effortState);
+
+      InfoReasoningTooltip = FormatEvidence(caps.SupportsReasoning, ToolTips.ReasoningDetect);
+      InfoPreservingTooltip = FormatEvidence(caps.SupportsPreserveReasoning, ToolTips.PreserveDetect);
+      InfoEffortTooltip = FormatEvidence(caps.SupportsReasoningEffort, ToolTips.EffortDetect);
+    }
+
+    private static string FormatVerdict(CapabilityState state) => state switch
+    {
+      CapabilityState.Yes => "да",
+      CapabilityState.No => "нет",
+      _ => "?"
+    };
+
+    /// <summary>
+    /// Тултип с доказательствами: вердикт, уверенность, маркеры (или честный «шаблон не распознан»)
+    /// и ссылка на help. Не пусто при любом вердикте — С9 (§5.7), Unknown != нет.
+    /// </summary>
+    private static string FormatEvidence(CapabilityVerdict v, string helpNote)
+    {
+      var sb = new System.Text.StringBuilder();
+      sb.Append(stateName(v.State)).Append(" (уверенность: ").Append(v.Confidence).Append(")");
+      if (v.Evidence.Count > 0)
+      {
+        sb.Append("\nМаркеры:\n").Append(string.Join("\n", v.Evidence.Select(e => "• " + e.Marker + " — " + e.Location)));
+      }
+      else
+      {
+        sb.Append("\nШаблон не распознан— сервер подберёт поведение по семейству.");
+      }
+      sb.Append("\n\n").Append(helpNote);
+      return sb.ToString();
+    }
+
+    private static string stateName(CapabilityState state) => state switch
+    {
+      CapabilityState.Yes => "да",
+      CapabilityState.No => "нет",
+      _ => "неизвестно"
+    };
 
     /// <summary>
     /// Хук для регрессионных тестов (S6): подставляет GGUF через _gguf/_currentPath и переcomputes
