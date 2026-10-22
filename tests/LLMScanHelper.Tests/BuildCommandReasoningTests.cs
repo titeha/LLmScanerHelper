@@ -217,4 +217,55 @@ public class BuildCommandReasoningTests
     Assert.DoesNotContain(BudgetFlag, cmd);
     Assert.DoesNotContain(MsgFlag, cmd);
   }
+
+  // ==================== ТЗ4: --reasoning-preserve ====================
+  // Решение владельца: эмитируется при tri-state ≠ Default, привязки к on/auto нет.
+
+  [Fact]
+  public void PreserveOn_EmitsReasoningPreserve_RegardlessOfMode()
+  {
+    var gguf = Gguf();
+    var p = new LlamaServerParams
+    {
+      ReasoningMode = "on",
+      ReasoningPreserve = TriStateFlag.On,
+    };
+
+    string cmd = LlamaServerCommandBuilder.Build(p, gguf, ModelPath);
+
+    Assert.Contains("--reasoning-preserve", cmd);
+    Assert.DoesNotContain("--no-reasoning-preserve", cmd);
+  }
+
+  [Fact]
+  public void PreserveOff_EmitsNoReasoningPreserve()
+  {
+    var gguf = Gguf();
+    var p = new LlamaServerParams
+    {
+      ReasoningMode = "on",
+      ReasoningPreserve = TriStateFlag.Off,
+    };
+
+    string cmd = LlamaServerCommandBuilder.Build(p, gguf, ModelPath);
+
+    Assert.Contains("--no-reasoning-preserve", cmd);
+    Assert.DoesNotContain("--reasoning-preserve", cmd);
+  }
+
+  [Fact]
+  public void PreserveDefault_OmitsReasoningPreserve()
+  {
+    var gguf = Gguf();
+    var p = new LlamaServerParams
+    {
+      ReasoningMode = "on",
+      ReasoningPreserve = TriStateFlag.Default,
+    };
+
+    string cmd = LlamaServerCommandBuilder.Build(p, gguf, ModelPath);
+
+    Assert.DoesNotContain("--reasoning-preserve", cmd);
+    Assert.DoesNotContain("--no-reasoning-preserve", cmd);
+  }
 }

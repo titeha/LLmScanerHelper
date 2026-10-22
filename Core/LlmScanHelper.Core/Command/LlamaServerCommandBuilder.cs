@@ -185,6 +185,11 @@ public static class LlamaServerCommandBuilder
       if (p.ReasoningMode == "on") sb.Append(" --reasoning on");
       else if (p.ReasoningMode == "off") sb.Append(" --reasoning off");
 
+      // --reasoning-preserve: сохраняем trace во всей истории, когда пользователь явно
+      // выбрал положение (On/Off). Default → не эмитируем (дефолт runtime — enabled).
+      // Решение владельца: привязки к on/auto нет — эмитируется при tri-state ≠ Default.
+      AppendTri(sb, p.ReasoningPreserve, ServerFlags.ReasoningPreserve, ServerFlags.NoReasoningPreserve);
+
       // Бюджет и сообщение — при on и auto (не off).
       if (p.ReasoningMode != "off")
       {
