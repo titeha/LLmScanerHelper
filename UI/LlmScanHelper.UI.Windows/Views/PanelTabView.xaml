@@ -614,8 +614,9 @@
                                   ToolTip="{x:Static t:ToolTips.ReasonBudgetMessageEditor}" />
                         </StackPanel>
                       </StackPanel>
-                      <!-- Reasoning effort: свободное введение (или известный список сервера). -->
-                      <StackPanel Style="{StaticResource Row}">
+                      <!-- Reasoning effort: скрыто, если модель его не поддерживает. -->
+                      <StackPanel Style="{StaticResource Row}"
+                                  Visibility="{Binding ReasoningEffortAvailable, Converter={StaticResource BoolToVis}}">
                         <TextBlock Text="reasoning effort:"
                                    Style="{StaticResource Lbl}" />
                         <TextBox Width="300"

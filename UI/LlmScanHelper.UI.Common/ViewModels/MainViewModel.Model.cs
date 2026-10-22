@@ -96,6 +96,9 @@ namespace LlmScanHelper.ViewModels
     public string PreserveLockReason =>
       IsReasoningPreserveConfirmed ? "" : "Поддержание reasoning не подтверждено шаблоном (вердикт ≠ «нет»).";
 
+    /// <summary>Модель поддерживает effort (вердикт ≠ «нет»). Поле Effort скрывается, если не поддерживается.</summary>
+    public bool ReasoningEffortAvailable => _effortState == CapabilityState.Yes;
+
     /// <summary>Список effort определён автоматически (supported + непустой список).</summary>
     public bool IsReasoningEffortKnown => _effortState == CapabilityState.Yes && _supportedEfforts.Count > 0;
 

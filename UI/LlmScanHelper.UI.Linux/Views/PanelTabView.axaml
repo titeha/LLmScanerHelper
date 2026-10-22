@@ -496,8 +496,8 @@
                                   ToolTip.Tip="{x:Static t:ToolTips.ReasonBudgetMessageEditor}" />
                         </StackPanel>
                       </StackPanel>
-                      <!-- Reasoning effort: свободное введение (или известный список сервера). -->
-                      <StackPanel Orientation="Horizontal">
+                      <!-- Reasoning effort: скрыто, если модель его не поддерживает. -->
+                      <StackPanel Orientation="Horizontal" IsVisible="{Binding ReasoningEffortAvailable}">
                         <TextBlock Text="reasoning effort:"
                                    VerticalAlignment="Center"
                                    Margin="0,0,6,0" />
