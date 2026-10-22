@@ -237,10 +237,10 @@ TickFrequency — WPF это не касается.)
   отдельно («не учтено N GiB»).
 - Оценка распределения блоков между GPU (грубо; точную раскладку всё равно
   делает llama.cpp через --fit).
-- Подсказки (tooltip) у каждого параметра: что делает, на что влияет, где
-  документация. Ссылки в тултипах кликабельны: клик по тултипу проходит
-  «насквозь» (так устроен WPF), поэтому его перехватывает
-  Controls/ToolTipLinker и открывает браузер, если под курсором ссылка.
+- Подсказки (tooltip) у каждого параметра: что делает, на что влияет, дефолт.
+  Ссылки на документацию из тултипов убраны (S11-fixes F5): вместо них —
+  подробнее в памятке «Почему так». Хук, открывавший браузер по клику, удалён;
+  тултип показывает переносящийся текст (обе оболочки).
 - Детект tool-calls (агентная работа): строка «Инструменты» в инфо о модели
   + авто --jinja; предупреждения о противоречиях.
 
@@ -253,7 +253,6 @@ TickFrequency — WPF это не касается.)
                              UI/LlmScanHelper.UI.Linux/Views/PanelTabView.axaml (обе оболочки)
 новые предупреждения      -> Core/LlmScanHelper.Core/Command/LlamaServerCommandBuilder.cs, BuildWarnings()
 подсказки (tooltip)       -> UI/LlmScanHelper.UI.Common/Texts/ToolTips.cs
-ссылки в тултипах         -> UI/LlmScanHelper.UI.Windows/Controls/ToolTipLinker.cs (только WPF)
 сохранение параметров     -> Core/LlmScanHelper.Core/Settings/SettingsStore.cs
 каталоги моделей          -> SettingsWindow (окно «Настройки» из заголовка; обе оболочки)
 памятка                   -> HelpWindow + UI/LlmScanHelper.UI.Common/Texts/memo.md (окно «Справка» из заголовка)

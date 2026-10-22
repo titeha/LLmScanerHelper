@@ -1,7 +1,6 @@
 <ResourceDictionary
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:ctrl="clr-namespace:LlmScanHelper.Controls">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <!-- Базовые стили, чтобы панели выглядали аккуратно и единообразно -->
 
@@ -50,13 +49,12 @@
         <Setter Property="Margin" Value="0,4,0,0"/>
     </Style>
 
-    <!-- Тултипы: URL в тексте становятся кликабельными ссылками -->
-    <ctrl:ToolTipLinker x:Key="ToolTipLinker" />
+    <!-- Тултипы: переносящийся текст без ссылок (ссылки убраны в S11-fixes F5, хук ToolTipLinker удалён) -->
     <Style TargetType="ToolTip">
         <Setter Property="ContentTemplate">
             <Setter.Value>
                 <DataTemplate>
-                    <ContentPresenter Content="{Binding Converter={StaticResource ToolTipLinker}}" />
+                    <TextBlock Text="{Binding}" TextWrapping="Wrap" MaxWidth="520" />
                 </DataTemplate>
             </Setter.Value>
         </Setter>

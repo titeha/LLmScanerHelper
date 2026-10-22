@@ -32,13 +32,13 @@ namespace LlmScanHelper.Texts
 
     public const string RefreshGpu =
       "Опросить llama-server --list-devices: свободная VRAM, авто-подстановка CUDA0/CUDA1...\n" +
-      "Нужна для fit-target и оценки распределения слоёв. llama-server должен быть в PATH.\n" + ServerDoc;
+      "Нужна для fit-target и оценки распределения слоёв. llama-server должен быть в PATH.";
 
     public const string Alias =
       "--alias: имя модели, которое видит API-клиент (model=\"...\").\n" +
       "Влияние: только на идентификацию в API, на скорость/память не влияет.\n" +
       "Регистр сохраняется как в имени файла (GPT, UD и аббревиатуры не трогаются).\n" +
-      "Изменённый вручную алиас запоминается для модели и не перегенерируется.\n" + ServerDoc;
+      "Изменённый вручную алиас запоминается для модели и не перегенерируется.";
 
     public const string CopyAlias =
       "Копировать алиас в буфер обмена.";
@@ -52,7 +52,7 @@ namespace LlmScanHelper.Texts
       "«нет» — шаблон есть, но tools там нет: функции через этот шаблон не заведутся.\n" +
       "«неизвестно» — шаблона в GGUF нет: llama-server подберёт встроенный по семейству.\n" +
       "Это прокси-оценка: финальное поведение зависит ещё от сборки llama.cpp\n" +
-      "и от того, обучалась ли модель вызывать функции.\n" + ServerDoc;
+      "и от того, обучалась ли модель вызывать функции.";
 
     public const string ReasoningDetect =
       "Почему вердикт по reasoning (trace-рассуждениям): скан tokenizer.chat_template* — есть ли\n" +
@@ -60,8 +60,7 @@ namespace LlmScanHelper.Texts
       "«да» — маркер найден в исполняемой части шаблона.\n" +
       "«нет» — шаблон есть, но маркера нет.\n" +
       "«неизвестно» — шаблона в GGUF нет: сервер подберёт по семейству.\n" +
-      "Это прокси-оценка по статическому анализу шаблона, а не запуск модели.\n" +
-      ServerDoc;
+      "Это прокси-оценка по статическому анализу шаблона, а не запуск модели.";
 
     public const string PreserveDetect =
       "Почему вердикт по «сохраняет лимодель reasoning во всей истории»: анализ структуры jinja-шаблона —\n" +
@@ -69,8 +68,7 @@ namespace LlmScanHelper.Texts
       "«да» — структура сохраняет trace в полном контексте.\n" +
       "«нет» — шаблон есть, но сохраняет только последнее сообщение.\n" +
       "«неизвестно» — шаблона в GGUF нет.\n" +
-      "Это прокси-оценка по статическому анализу шаблона.\n" +
-      ServerDoc;
+      "Это прокси-оценка по статическому анализу шаблона.";
 
     public const string EffortDetect =
       "Почему вердикт по «читает лимодель reasoning_effort / reasoning_strength»: анализ jinja-шаблона на\n" +
@@ -79,8 +77,7 @@ namespace LlmScanHelper.Texts
       "«не определённый» — поддержка есть, но точный список определить нельзя: задавайте серверное значение.\n" +
       "«нет» — шаблон есть, но переменную усилия не читает.\n" +
       "«неизвестно» — шаблона в GGUF нет.\n" +
-      "Это прокси-оценка по статическому анализу шаблона.\n" +
-      ServerDoc;
+      "Это прокси-оценка по статическому анализу шаблона.";
 
     public const string JinjaFlag =
       "--jinja: использовать chat-шаблон из GGUF вместо встроенных эвристик сервера.\n" +
@@ -88,62 +85,62 @@ namespace LlmScanHelper.Texts
       "и парсит её ответ в tool_calls (агентная работа, функции, MCP-клиенты).\n" +
       "Без шаблона в GGUF сервер подберёт приближение по семейству модели.\n" +
       "Включается автоматически, если сканер нашёл в шаблоне обработку tools;\n" +
-      "ручное переключение запоминается в профиле модели.\n" + ServerDoc;
+      "ручное переключение запоминается в профиле модели.";
 
     public const string Context =
       "Контекст окна, токенов (-c).\n" +
       "Влияет: объём KV-кэша, RS-cache и scratch — чем больше, тем больше VRAM.\n" +
-      "Дефолт UI: 32768. Для агента сначала 32k; 64k только когда реально нужно.\n" + ServerDoc;
+      "Дефолт UI: 32768. Для агента сначала 32k; 64k только когда реально нужно.";
 
 
     public const string ContextMode =
       "Режим задания общего контекста (-c) и размера KV-пула.\n" +
       "«Общий пул» (-c): суммарный контекст для всех слотов разом.\n" +
       "«Лимит на слот» (--kv-unified-per-slot): лимит на один слот; сервер рассчитывает общий пул как (число слотов -np) * (лимит на слот). «Общий KV/context budget» и «число слотов -np» — разные понятия; единый лимит на слот НЕ позволяет задать разные лимиты разным слотам.\n" +
-      "«По умолчанию модели»: флаг не передаётся, сервер берёт значение из модели (ctx-size=0). Дефолт -c: 0 = взять из модели. Дока: " + ServerDoc;
+      "«По умолчанию модели»: флаг не передаётся, сервер берёт значение из модели (ctx-size=0). Дефолт -c: 0 = взять из модели.";
     public const string PerSlotContextLimit =
       "--kv-unified-per-slot: контекстный лимит на один параллельный слот (в токенах).\n" +
       "Задается в режиме «Лимит на слот». Когда -c не задан, сервер размерит общий KV-пул как (число слотов -np) * (лимит на слот). Дефолт: не задано — поведение без изменений.\n" +
-      "Это единый лимит для всех слотов — он НЕ позволяет задать разные лимиты разным слотам. Дока: " + ServerDoc;
+      "Это единый лимит для всех слотов — он НЕ позволяет задать разные лимиты разным слотам.";
     public const string UnifiedKv =
       "--kv-unified: единый общий KV-буфер на все последовательности (слоты).\n" +
       "Включено по умолчанию, если число слотов (-np) равно auto (-1 → сервер ставит 4 слота и включает unified KV).\n" +
-      "При включённом unified KV каждый слот может использовать весь пул; при выключенном пул делится между слотами (и округляется до кратного 256*число_слотов). Дефолт: enabled. Дока: " + ServerDoc;
+      "При включённом unified KV каждый слот может использовать весь пул; при выключенном пул делится между слотами (и округляется до кратного 256*число_слотов). Дефолт: enabled.";
 
     public const string KvK =
       "--cache-type-k: тип квантования K-кэша.\n" +
       "q8_0 — рабочий компромисс; q4_0 экономит память, но на длинном контексте\n" +
-      "может сильнее влиять на качество. С FlashAttention нужна сборка с FA-квант-кernels.\n" + ServerDoc;
+      "может сильнее влиять на качество. С FlashAttention нужна сборка с FA-квант-кernels.";
 
     public const string KvV =
-      "--cache-type-v: тип квантования V-кэша. См. подсказку KV K.\n" + ServerDoc;
+      "--cache-type-v: тип квантования V-кэша. См. подсказку KV K.";
 
 
     public const string KvOffload =
       "--kv-offload: выгрузка KV-кэш'а на CPU (RAM), когда не хватает VRAM.\n" +
-      "Отдельно от выгрузки весов на GPU — держит в оперативе именно KV-кэш, а не веса модели. Дефолт: enabled. Дока: " + ServerDoc;
+      "Отдельно от выгрузки весов на GPU — держит в оперативе именно KV-кэш, а не веса модели. Дефолт: enabled.";
     public const string CacheRam =
       "--cache-ram N: максимальный размер кэш-буфера в MiB в RAM (backed cache), НЕ активный GPU KV-кэш.\n" +
-      "Отдельный RAM-буфер для кэширования — не путать с активным KV-кэшем на GPU и с prompt cache. Дефолт 8192 MiB; -1 = без лимита; 0 = отключить. Дока: " + ServerDoc;
+      "Отдельный RAM-буфер для кэширования — не путать с активным KV-кэшем на GPU и с prompt cache. Дефолт 8192 MiB; -1 = без лимита; 0 = отключить.";
     public const string CacheIdleSlots =
       "--cache-idle-slots / --no-cache-idle-slots: сохранять свободные (idle) слоты в prompt cache при новой задаче и очищать их при использовании unified KV.\n" +
-      "Кэш idle-слотов — это RAM-backed буфер (требует --cache-ram); отличается и от активного GPU KV-кэша, и от обычного prompt cache. Дефолт: enabled. Дока: " + ServerDoc;
+      "Кэш idle-слотов — это RAM-backed буфер (требует --cache-ram); отличается и от активного GPU KV-кэша, и от обычного prompt cache. Дефолт: enabled.";
     public const string CtxCheckpoints =
       "--ctx-checkpoints / --swa-checkpoints N: максимум контекстных чекпоинтов на один слот.\n" +
-      "Дефолт сервера: 32. Дока: " + ServerDoc;
+      "Дефолт сервера: 32.";
     public const string CheckpointMinStep =
       "--checkpoint-min-step N: минимальное расстояние между контекстными чекпоинтами в токенах.\n" +
-      "Дефолт сервера: 8192; 0 = без минимума. Дока: " + ServerDoc;
+      "Дефолт сервера: 8192; 0 = без минимума.";
 
     public const string Flash =
       "-fa auto|on|off — FlashAttention.\n" +
       "auto — решает runtime; on — принудительно; с квантованным KV проверяй лог.\n" +
-      "Кастомная сборка: GGML_CUDA_FA_ALL_QUANTS=ON.\n" + ServerDoc;
+      "Кастомная сборка: GGML_CUDA_FA_ALL_QUANTS=ON.";
 
     public const string Mode =
       "AUTO — llama.cpp сам раскладывает модель (--fit on), точный -ngl не задаётся.\n" +
       "MANUAL — экспертный: --fit off, явный -ngl и --tensor-split (пропорции!).\n" +
-      "Для новой модели начинай с AUTO + профиль «Только вычислительная».\n" + ServerDoc;
+      "Для новой модели начинай с AUTO + профиль «Только вычислительная».";
 
     public const string Devices =
       "--device: список устройств в порядке передачи --fit-target.\n" +
@@ -151,7 +148,7 @@ namespace LlmScanHelper.Texts
 
     public const string SplitMode =
       "--split-mode layer|row|tensor|none (MANUAL-режим).\n" +
-      "layer — правильный дефолт для вычислительной и desktop-карт на разных PCIe; tensor — экспериментальный.\n" + ServerDoc;
+      "layer — правильный дефолт для вычислительной и desktop-карт на разных PCIe; tensor — экспериментальный.";
 
     public const string ReserveCompute =
       "Целевой запас свободной VRAM на вычислительной карте ПОСЛЕ загрузки (--fit-target), GiB.\n" +
@@ -165,61 +162,64 @@ namespace LlmScanHelper.Texts
 
     public const string ManualNgl =
       "-ngl: сколько блоков (слоёв) выгружать на GPU, MANUAL-режим.\n" +
-      "В AUTO не трогается — раскладку делает --fit. OOM здесь — ответственность ручной раскладки.\n" + ServerDoc;
+      "В AUTO не трогается — раскладку делает --fit. OOM здесь — ответственность ручной раскладки.";
 
     public const string TensorSplit =
-      "--tensor-split X,Y: ПРОПОРЦИИ распределения offload между устройствами, НЕ слои.\n" + ServerDoc;
+      "--tensor-split X,Y: ПРОПОРЦИИ распределения offload между устройствами, НЕ слои.";
 
     public const string Batch =
       "-b: логический batch (в основном prompt processing).\n" +
-      "Дефолт 2048. Больше batch — крупнее шаг prefill, больше scratch.\n" + ServerDoc;
+      "Дефолт 2048. Больше batch — крупнее шаг prefill, больше scratch.";
 
     public const string UBatch =
       "-ub: физический кусок batch (uvirtual batch), влияет на scratch и скорость prefill.\n" +
       "Дефолт 512. Для вычислительной карты полезно БЕНЧМАРКОМ проверить 64/128/256/512/1024.\n" +
-      "Не должен быть больше -b.\n" + ServerDoc;
+      "Не должен быть больше -b.";
 
     public const string Slots =
       "-np: число параллельных слотов (одновременных запросов).\n" +
       "Для одного coding-agent быстрее/предсказуемее 1: параллельность делит\n" +
-      "ресурсы и контекст между слотами.\n" + ServerDoc;
+      "ресурсы и контекст между слотами.";
 
     public const string Threads =
-      "-t: CPU-потоки генерации (0 = авто). Речь про CPU-часть вычислений (offload/общие слои).\n" + ServerDoc;
+      "-t: CPU-потоки генерации (0 = авто). Речь про CPU-часть вычислений (offload/общие слои).";
 
     public const string ThreadsBatch =
-      "-tb: CPU-потоки prompt processing (0 = авто).\n" + ServerDoc;
+      "-tb: CPU-потоки prompt processing (0 = авто).";
+
+
+
 
     public const string PromptCache =
       "--cache-prompt / --no-cache-prompt: кэширование промпта между запросами.\n" +
-      "Сервер по умолчанию кэширует. Для чистого benchmark можно отключить.\n" + ServerDoc;
+      "Сервер по умолчанию кэширует. Для чистого benchmark можно отключить.";
 
     public const string CacheReuse =
       "--cache-reuse N: переиспользование кусков кэша (минимальный размер блока).\n" +
-      "Помогает агентам на повторяющихся длинных префиксах; для ЧИСТОГО benchmark держи 0.\n" + ServerDoc;
+      "Помогает агентам на повторяющихся длинных префиксах; для ЧИСТОГО benchmark держи 0.";
 
     public const string SsePing =
       "--sse-ping-interval N (сек): пинг SSE-потока, чтобы соединение не висело немым\n" +
-      "во время долгого prefill. Рекомендуется 10–15 с.\n" + ServerDoc;
+      "во время долгого prefill. Рекомендуется 10–15 с.";
 
     public const string Timeout =
       "--timeout N (сек): HTTP-таймаут сервера.\n" +
-      "Если агент имеет свой жёсткий timeout, его тоже надо увеличить в настройках агента.\n" + ServerDoc;
+      "Если агент имеет свой жёсткий timeout, его тоже надо увеличить в настройках агента.";
 
     public const string Perf =
       "--perf: вывод времени prompt/eval в ответе (полезно для замеров).";
 
     public const string Host =
-      "--host: адрес, который слушает llama-server. 127.0.0.1 — только локально.\n" + ServerDoc;
+      "--host: адрес, который слушает llama-server. 127.0.0.1 — только локально.";
 
     public const string Port =
-      "--port: порт llama-server (не занимай его другими сервисами).\n" + ServerDoc;
+      "--port: порт llama-server (не занимай его другими сервисами).";
 
     public const string Mtp =
       "--spec-type draft-mtp: мульти-токен предикшн (спекулятивный декодинг через MTP-блок модели).\n" +
       "Ускоряет decode при хорошем acceptance, но расходует память и требует свободной VRAM.\n" +
       "Дефолты llama.cpp: draft max=3, draft min=0; min не больше max.\n" +
-      "На пограничной по VRAM модели сначала добейся стабильной работы БЕЗ MTP.\n" + ServerDoc;
+      "На пограничной по VRAM модели сначала добейся стабильной работы БЕЗ MTP.";
 
     public const string DraftMax =
       "--spec-draft-n-max: максимум черновых токенов за шаг MTP (дефолт 3).";
@@ -231,13 +231,13 @@ namespace LlmScanHelper.Texts
       "--spec-draft-p-min: порог вероятности принятия чернового токена. 0 = не передавать флаг.";
 
     public const string DraftKv =
-      "Тип квантования KV-кэша спекулятивного (draft) контекста MTP.\n" + ServerDoc;
+      "Тип квантования KV-кэша спекулятивного (draft) контекста MTP.";
 
     public const string Reasoning =
       "--reasoning on|off|auto: режим рассуждений (для thinking-моделей).\n" +
       "auto — runtime решает сам по чат-шаблону (дефолт); on — всегда включено; off — всегда выкл.\n" +
       "Бюджет и сообщение доступны при on и auto (при off не передаются).\n" +
-      "Детектится по чат-шаблону (enable_thinking/reasoning) и тегам GGUF.\n" + ServerDoc;
+      "Детектится по чат-шаблону (enable_thinking/reasoning) и тегам GGUF.";
 
     public const string ReasonBudgetMessage =
       "--reasoning-budget-message: сообщение про исчерпание бюджета рассуждений.\n" +
@@ -254,17 +254,16 @@ namespace LlmScanHelper.Texts
       "Бюджет reasoning-токенов (флаг задаётся константой ReasoningBudgetFlag).\n" +
       "0 — флаг не передаётся (runtime — без лимита), но при режиме on берётся минимальный\n" +
       "бюджет 1024 (DefaultReasonBudgetMinimum).\n" +
-      "Рекомендация: 4–8k в рутине, 16–32k в сложном коде.\n" +
-      "Дока: " + ServerDoc;
+      "Рекомендация: 4–8k в рутине, 16–32k в сложном коде.";
 
 
     public const string ReasoningEffort =
       "--reasoning-effort LEVEL: уровень рассуждений для thinking-моделей.\n" +
-      "«default» — оставить дефолт шаблона модели; либо уровень: minimal, low, medium, high, xhigh, max. Дефолт: default.\n" +
-      "Конкретная модель почти всегда лишь подмножество значений поддерживает — точный список определяется по чат-шаблону модели (вердикт Effort). Дока: " + ServerDoc;
+      "Пишите уровень усилий: сколько «размышлений» тратит модель на ответ. «default» — оставить дефолт шаблона модели; либо уровень: minimal, low, medium, high, xhigh, max. Дефолт: default.\n" +
+      "Модель почти всегда поддерживает лишь подмножество значений — точный список определяется по чат-шаблону модели (вердикт Effort). Поле скрыто, если модель не рассуждает.";
     public const string ReasoningPreserve =
       "--reasoning-preserve / --no-reasoning-preserve: сохранять trace рассуждений во всей истории, а не только в последнем assistant-сообщении.\n" +
-      "Дефолт: enabled. Совместим с шаблонами, имеющими способность 'supports_preserve_reasoning'. Дока: " + ServerDoc;
+      "Дефолт: enabled. Совместим с шаблонами, имеющими способность 'supports_preserve_reasoning'.";
 
     public const string MmprojEnabled =
       "--mmproj: подключить мультимодальный проектор (картинки/видео -> модель).\n" +
@@ -279,36 +278,36 @@ namespace LlmScanHelper.Texts
     public const string SamplingEnabled =
       "Общий выключатель: передавать ли sampling-параметры в команду llama-server.\n" +
       "Это ДЕФОЛТЫ СЕРВЕРА — их можно переопределять в каждом API-запросе.\n" +
-      "Для чистого benchmark держи выключенным (runtime использует свои дефолты).\n" + ServerDoc;
+      "Для чистого benchmark держи выключенным (runtime использует свои дефолты).";
 
     public const string Temp =
       "--temp: температура сэмплинга. Выше — креативнее/случайнее, ниже — детерминированнее.\n" +
-      "0 = жадный выбор. Для кода часто 0.0–0.6; дефолт llama-server 0.8.\n" + ServerDoc;
+      "0 = жадный выбор. Для кода часто 0.0–0.6; дефолт llama-server 0.8.";
 
     public const string TopK =
-      "--top-k: ограничение кандидатов K самыми вероятными токенами. 0 = отключено.\n" + ServerDoc;
+      "--top-k: ограничение кандидатов K самыми вероятными токенами. 0 = отключено.";
 
     public const string TopP =
-      "--top-p: nucleus sampling — отсечение хвоста распределения по накопленной вероятности.\n" + ServerDoc;
+      "--top-p: nucleus sampling — отсечение хвоста распределения по накопленной вероятности.";
 
     public const string MinP =
-      "--min-p: отсечение токенов ниже p * max_probability. Мягкая альтернатива top-p.\n" + ServerDoc;
+      "--min-p: отсечение токенов ниже p * max_probability. Мягкая альтернатива top-p.";
 
     public const string RepeatPenalty =
       "--repeat-penalty: штраф за повторение уже сгенерированных токенов.\n" +
-      "1.0 = выключен. Осторожно: слишком высокий ломает код и URL.\n" + ServerDoc;
+      "1.0 = выключен. Осторожно: слишком высокий ломает код и URL.";
 
     public const string RepeatLastN =
-      "--repeat-last-n: сколько последних токенов учитывать штрафом повтора.\n" + ServerDoc;
+      "--repeat-last-n: сколько последних токенов учитывать штрафом повтора.";
 
     public const string PresencePenalty =
-      "--presence-penalty: аддитивный штраф за факт появления токена. 0 = выключен.\n" + ServerDoc;
+      "--presence-penalty: аддитивный штраф за факт появления токена. 0 = выключен.";
 
     public const string FrequencyPenalty =
-      "--frequency-penalty: штраф, растущий с частотой токена. 0 = выключен.\n" + ServerDoc;
+      "--frequency-penalty: штраф, растущий с частотой токена. 0 = выключен.";
 
     public const string Seed =
-      "--seed: зерно генератора. -1 = случайное. Фиксированный seed делает прогон воспроизводимым.\n" + ServerDoc;
+      "--seed: зерно генератора. -1 = случайное. Фиксированный seed делает прогон воспроизводимым.";
 
     public const string BuildButton =
       "Собрать строку запуска llama-server из текущих параметров (и обновить предупреждения\n" +
