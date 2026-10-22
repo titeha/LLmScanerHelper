@@ -132,6 +132,12 @@
                              VerticalContentAlignment="Center"
                              IsEnabled="{Binding ElementName=CtxMode, Path=SelectedValue, Converter={StaticResource CtxCvt}, ConverterParameter={x:Static lsc:ContextMode.PerSlotLimit}}"
                              ToolTip.Tip="{x:Static t:ToolTips.PerSlotContextLimit}" />
+                    <Slider Width="280"
+                            Margin="8,0,0,0"
+                            Minimum="1024"
+                            Maximum="{Binding MaxContext}"
+                            Value="{Binding PerSlotContextLimit}"
+                            ToolTip.Tip="{x:Static t:ToolTips.PerSlotContextLimit}" />
                     <TextBlock Text="токенов"
                                Foreground="#666666"
                                Margin="0,4,0,0"

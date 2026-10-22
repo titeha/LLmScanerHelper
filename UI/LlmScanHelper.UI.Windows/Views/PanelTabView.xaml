@@ -168,6 +168,15 @@
                         </Style>
                       </TextBox.Style>
                     </TextBox>
+                    <Slider Width="200"
+                            Margin="8,0,0,0"
+                            Minimum="1024"
+                            Maximum="{Binding MaxContext}"
+                            TickFrequency="{Binding ContextTick}"
+                            LargeChange="{Binding ContextLarge}"
+                            SmallChange="1024"
+                            Value="{Binding PerSlotContextLimit}"
+                            ToolTip="{x:Static t:ToolTips.PerSlotContextLimit}" />
                     <TextBlock Text="токенов"
                                Style="{StaticResource HintText}"
                                Margin="8,0,0,0"
