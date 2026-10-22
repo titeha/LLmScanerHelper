@@ -55,15 +55,16 @@ public class ContextKvCommandTests
   }
 
   [Fact]
-  public void Case3_Slots2_PerSlotLimit32768_NoExplicitC_OmitsC()
+  public void Case3_Slots2_PerSlotLimit32768_EmitsC_ComputedPool()
   {
     string cmd = Build(new ContextConfig { Slots = 2, UnifiedKv = TriStateFlag.On, Mode = ContextMode.PerSlotLimit, PerSlotContextLimit = 32768 });
 
     Assert.Contains("-np 2", cmd);
     Assert.Contains("--kv-unified", cmd);
     Assert.Contains("--kv-unified-per-slot 32768", cmd);
-    // -c НЕ эмитируется: иначе сервер не рассчитает пул как slots*per-slot (server.cpp:167).
-    Assert.DoesNotContain(" -c ", " " + cmd + " ");
+    // Решение F1: -c эмитируется и во всех режимах, кроме ModelDefault. Пул = slots*per-slot
+    // (server.cpp:167) → -c 65536, согласовано с --kv-unified-per-slot.
+    Assert.Contains("-c 65536", cmd);
   }
 
   [Fact]
@@ -76,7 +77,8 @@ public class ContextKvCommandTests
     Assert.Equal(32768L, cfg.ComputedTotalContext);
     Assert.Contains("-np 4", cmd);
     Assert.Contains("--kv-unified-per-slot 8192", cmd);
-    Assert.DoesNotContain(" -c ", " " + cmd + " ");
+    // Решение F1: -c эмитируется (вычисляемый пул slots*per-slot = 32768).
+    Assert.Contains("-c 32768", cmd);
     // В предупреждениях виден расчёт вычисляемого пула.
     Assert.Contains(warnings, x => x.Contains("32768") && x.Contains("вычисляется"));
   }
@@ -233,11 +235,12 @@ public class ContextKvCommandTests
   }
 
   [Fact]
-  public void PerSlotLimit_NoExplicitC_OmitsC()
+  public void PerSlotLimit_EmitsC_ComputedPool()
   {
     string cmd = Build(new ContextConfig { Slots = 2, Mode = ContextMode.PerSlotLimit, PerSlotContextLimit = 32768 });
 
-    Assert.DoesNotContain(" -c ", " " + cmd + " ");
+    // Решение F1: -c эмитируется (вычисляемый пул slots*per-slot = 65536).
+    Assert.Contains("-c 65536", cmd);
   }
 
   // ==================== Tri-state: три состояния для каждого флага =============

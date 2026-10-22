@@ -101,9 +101,14 @@ public static class LlamaServerCommandBuilder
     ContextConfig cc = p.ContextConfig ?? ContextConfig.FromLegacy(p.Slots, p.Context);
 
     // -c в том же месте, что и раньше — чтобы baseline-строка не менялась.
-    // TotalPool → общий пул (-c); PerSlotLimit → только явный запрос -c (иначе сервер не
-    // рассчитает пул как slots*per-slot, server.cpp:167); ModelDefault → -c не эмитируется.
-    if (cc.Mode != ContextMode.ModelDefault && cc.TotalContext is { } totalCtx)
+    // Решение F1: -c задаётся во всех режимах, кроме «по умолчанию модели».
+    //   TotalPool → явный TotalContext.
+    //   PerSlotLimit → вычисляемый пул slots*per-slot (server.cpp:167), если TotalContext
+    //     явно не задан — тогда -c и --kv-unified-per-slot согласованы (пул = slots*per-slot).
+    //   ModelDefault → -c не эмитируется (контекст из модели).
+    int? ctxSize = cc.TotalContext
+      ?? (cc.Mode == ContextMode.PerSlotLimit ? (int?)cc.ComputedTotalContext : null);
+    if (cc.Mode != ContextMode.ModelDefault && ctxSize is { } totalCtx)
       sb.Append(" ").Append(ServerFlags.CtxSizeShort).Append(' ').Append(totalCtx);
 
     sb.Append(" --cache-type-k ").Append(p.KvK);
