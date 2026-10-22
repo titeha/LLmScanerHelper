@@ -80,6 +80,8 @@ namespace LlmScanHelper.Tests
         [InlineData("-t",                   ServerFlags.ThreadsShort)]
         [InlineData("--threads-batch",      ServerFlags.ThreadsBatch)]
         [InlineData("-tb",                  ServerFlags.ThreadsBatchShort)]
+        [InlineData("--cpu-mask-batch",     ServerFlags.CpuMaskBatch)]
+        [InlineData("--cpu-strict-batch",   ServerFlags.CpuStrictBatch)]
         // ── Кэш и производительность ──
         [InlineData("--cache-prompt",       ServerFlags.CachePrompt)]
         [InlineData("--no-cache-prompt",    ServerFlags.NoCachePrompt)]

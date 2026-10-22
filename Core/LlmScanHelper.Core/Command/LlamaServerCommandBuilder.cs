@@ -136,6 +136,8 @@ public static class LlamaServerCommandBuilder
 
     if (p.Threads > 0) sb.Append(" -t ").Append(p.Threads);
     if (p.ThreadsBatch > 0) sb.Append(" -tb ").Append(p.ThreadsBatch);
+    if (p.CpuMaskBatch > 0) sb.Append(" --cpu-mask-batch ").Append(p.CpuMaskBatch);
+    if (p.CpuStrictBatch > 0) sb.Append(" --cpu-strict-batch ").Append(p.CpuStrictBatch);
 
     sb.Append(" --host ").Append(host);
     sb.Append(" --port ").Append(p.Port);

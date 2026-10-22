@@ -188,7 +188,11 @@ namespace LlmScanHelper.Texts
       "-tb: CPU-потоки prompt processing (0 = авто).";
 
 
+    public const string CpuMaskBatch =
+      "--cpu-mask-batch 0xFFFF: маска CPU для batch/prompt processing (0 = авто, все ядра).";
 
+    public const string CpuStrictBatch =
+      "--cpu-strict-batch 1: строго использовать только CPUs из маски --cpu-mask-batch для batch.";
 
     public const string PromptCache =
       "--cache-prompt / --no-cache-prompt: кэширование промпта между запросами.\n" +

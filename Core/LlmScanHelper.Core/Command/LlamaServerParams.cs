@@ -40,6 +40,8 @@ public sealed record LlamaServerParams
   // Потоки / производительность
   public int Threads { get; init; } = 0;
   public int ThreadsBatch { get; init; } = 0;
+  public int CpuMaskBatch { get; init; } = 0;
+  public int CpuStrictBatch { get; init; } = 0;
   public string Flash { get; init; } = "auto";
   public bool Perf { get; init; } = true;
 
@@ -77,6 +79,10 @@ public sealed record LlamaServerParams
 
   // Reasoning
   public string ReasoningMode { get; init; } = AppDefaults.DefaultReasoningMode;
+  // --reasoning-preserve: Default → не эмитировать (дефолт runtime — enabled); On/Off →
+  // явно передать положение. Решение владельца: привязки к on/auto нет — эмитируется при
+  // tri-state ≠ Default whenever модель поддерживает reasoning (см. LlamaServerCommandBuilder).
+  public TriStateFlag ReasoningPreserve { get; init; } = TriStateFlag.Default;
   public int ReasonBudget { get; init; } = 4096;
   public string ReasonBudgetMessage { get; init; } = AppDefaults.DefaultReasonBudgetMessage;
 

@@ -33,6 +33,8 @@ namespace LlmScanHelper.Models.Settings
     public int Slots { get; set; } = AppDefaults.DefaultSlots;
     public int Threads { get; set; } = 0;
     public int ThreadsBatch { get; set; } = 0;
+    public int CpuMaskBatch { get; set; } = 0;
+    public int CpuStrictBatch { get; set; } = 0;
 
     public bool PromptCache { get; set; } = true;
     public int CacheReuse { get; set; } = AppDefaults.DefaultCacheReuse;

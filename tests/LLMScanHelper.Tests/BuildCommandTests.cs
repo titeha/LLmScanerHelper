@@ -84,6 +84,26 @@ public class BuildCommandTests
     Assert.DoesNotContain(" -tb ", " " + cmd + " ");
     // CacheReuse = 0 → нет --cache-reuse
     Assert.DoesNotContain("--cache-reuse", cmd);
+    // CpuMaskBatch/CpuStrictBatch = 0 по умолчанию → флаги не выдаются
+    Assert.DoesNotContain("--cpu-mask-batch", cmd);
+    Assert.DoesNotContain("--cpu-strict-batch", cmd);
+  }
+
+  [Fact]
+  public void Includes_Batch_Cpu_Flags_When_Set()
+  {
+    var gguf = Gguf();
+    var p = new LlamaServerParams
+    {
+      ThreadsBatch = 16,
+      CpuMaskBatch = 0xFFFF,
+      CpuStrictBatch = 1,
+    };
+    string cmd = LlamaServerCommandBuilder.Build(p, gguf, ModelPath);
+
+    Assert.Contains("-tb 16", cmd);
+    Assert.Contains("--cpu-mask-batch 65535", cmd);
+    Assert.Contains("--cpu-strict-batch 1", cmd);
   }
 
   [Fact]

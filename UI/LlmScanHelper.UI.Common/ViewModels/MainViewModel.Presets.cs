@@ -31,6 +31,8 @@ namespace LlmScanHelper.ViewModels
         Slots = 1;
         Threads = 0;
         ThreadsBatch = 0;
+        CpuMaskBatch = 0;
+        CpuStrictBatch = 0;
         CacheReuse = 256;
         SsePing = 15;
         Timeout = 7200;

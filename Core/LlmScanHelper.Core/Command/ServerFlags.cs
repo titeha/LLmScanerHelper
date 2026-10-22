@@ -135,6 +135,10 @@ namespace LlmScanHelper.Models.Command
     public const string ThreadsBatch = "--threads-batch";
     /// <summary>Короткий алиас --threads-batch.</summary>
     public const string ThreadsBatchShort = "-tb";
+    /// <summary>Маска CPU для batch/prompt processing.</summary>
+    public const string CpuMaskBatch = "--cpu-mask-batch";
+    /// <summary>Строго использовать только CPUs из маски для batch/prompt processing.</summary>
+    public const string CpuStrictBatch = "--cpu-strict-batch";
 
     // ── Кэш подсказок и производительность ─────────────────────────────
     /// <summary>Prompt caching (default: enabled).</summary>

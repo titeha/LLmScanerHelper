@@ -334,6 +334,12 @@ namespace LlmScanHelper.ViewModels
     private int _threadsBatch = 0;
     public int ThreadsBatch { get => _threadsBatch; set { if (Set(ref _threadsBatch, value)) SaveSoon(); } }
 
+    private int _cpuMaskBatch = 0;
+    public int CpuMaskBatch { get => _cpuMaskBatch; set { if (Set(ref _cpuMaskBatch, value)) SaveSoon(); } }
+
+    private int _cpuStrictBatch = 0;
+    public int CpuStrictBatch { get => _cpuStrictBatch; set { if (Set(ref _cpuStrictBatch, value)) SaveSoon(); } }
+
     private bool _promptCache = true;
     public bool PromptCache { get => _promptCache; set { if (Set(ref _promptCache, value)) SaveSoon(); } }
 

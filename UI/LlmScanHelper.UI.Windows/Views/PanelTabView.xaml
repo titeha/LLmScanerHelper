@@ -431,6 +431,24 @@
                                     Interval="1"
                                     Value="{Binding ThreadsBatch}"
                                     ToolTip="{x:Static t:ToolTips.ThreadsBatch}" />
+                    <TextBlock Text="cpu-mask -tb:"
+                               Style="{StaticResource Lbl}"
+                               Margin="12,0,6,0" />
+                    <mah:NumericUpDown Width="70"
+                                    Minimum="0"
+                                    Maximum="65535"
+                                    Interval="1"
+                                    Value="{Binding CpuMaskBatch}"
+                                    ToolTip="{x:Static t:ToolTips.CpuMaskBatch}" />
+                    <TextBlock Text="cpu-strict -tb:"
+                               Style="{StaticResource Lbl}"
+                               Margin="12,0,6,0" />
+                    <mah:NumericUpDown Width="70"
+                                    Minimum="0"
+                                    Maximum="1"
+                                    Interval="1"
+                                    Value="{Binding CpuStrictBatch}"
+                                    ToolTip="{x:Static t:ToolTips.CpuStrictBatch}" />
                   </StackPanel>
                   <StackPanel Style="{StaticResource Row}">
                     <CheckBox Content="prompt cache"

@@ -75,6 +75,8 @@ namespace LlmScanHelper.ViewModels
         Slots = Math.Max(1, gp.Slots);
         Threads = Math.Max(0, gp.Threads);
         ThreadsBatch = Math.Max(0, gp.ThreadsBatch);
+        CpuMaskBatch = Math.Max(0, gp.CpuMaskBatch);
+        CpuStrictBatch = Math.Max(0, gp.CpuStrictBatch);
         PromptCache = gp.PromptCache;
         CacheReuse = Math.Max(0, gp.CacheReuse);
         SsePing = Math.Clamp(gp.SsePing, 1, 300);
@@ -132,6 +134,8 @@ namespace LlmScanHelper.ViewModels
       Slots = Slots,
       Threads = Threads,
       ThreadsBatch = ThreadsBatch,
+      CpuMaskBatch = CpuMaskBatch,
+      CpuStrictBatch = CpuStrictBatch,
       PromptCache = PromptCache,
       CacheReuse = CacheReuse,
       SsePing = SsePing,

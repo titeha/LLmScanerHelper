@@ -345,6 +345,18 @@
                     <TextBox Width="70"
                              Text="{Binding ThreadsBatch}"
                              ToolTip.Tip="{x:Static t:ToolTips.ThreadsBatch}" />
+                    <TextBlock Text="cpu-mask -tb:"
+                               VerticalAlignment="Center"
+                               Margin="12,0,6,0" />
+                    <TextBox Width="70"
+                             Text="{Binding CpuMaskBatch}"
+                             ToolTip.Tip="{x:Static t:ToolTips.CpuMaskBatch}" />
+                    <TextBlock Text="cpu-strict -tb:"
+                               VerticalAlignment="Center"
+                               Margin="12,0,6,0" />
+                    <TextBox Width="70"
+                             Text="{Binding CpuStrictBatch}"
+                             ToolTip.Tip="{x:Static t:ToolTips.CpuStrictBatch}" />
                   </StackPanel>
                   <StackPanel Orientation="Horizontal">
                     <CheckBox Content="prompt cache"
