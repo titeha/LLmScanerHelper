@@ -164,8 +164,25 @@ public static class LlamaServerCommandBuilder
       sb.Append(" --seed ").Append(p.Seed);
     }
 
-    // MTP (draft-mtp): только если доступен и включён
-    if (p.MtpAvailable && p.MtpChecked && g.HasMtp)
+    // Спекулятивное декодирование. Два взаимно исключающих пути (приоритет у внешней головы):
+    //  1. Внешняя MTP-голова (standalone draft): --spec-type draft-simple + --spec-draft-model <файл>.
+    //     Отдельный файл-черновик, работает и без встроенной MTP. KV-типы черновика (-ctkd/-ctvd)
+    //     не эмитируем — у standalone черновика свой KV-кэш (они специфичны для draft-mtp).
+    //  2. Встроенная MTP (draft-mtp): слои самой модели, только если модель её поддерживает.
+    if (p.MtpChecked && !string.IsNullOrEmpty(p.ExternalMtpHeadPath))
+    {
+      int dMax = p.DraftMax;
+      int dMin = Math.Min(p.DraftMin, dMax);
+      double dP = p.DraftP;
+
+      sb.Append(' ').Append(ServerFlags.SpecType).Append(' ').Append(ServerFlags.SpecTypeDraftSimple);
+      sb.Append(' ').Append(ServerFlags.SpecDraftModel).Append(" \"").Append((p.ExternalMtpHeadPath ?? "").Replace("\"", "\\\"")).Append('"');
+      sb.Append(' ').Append(ServerFlags.SpecDraftNMax).Append(' ').Append(dMax);
+      sb.Append(' ').Append(ServerFlags.SpecDraftNMin).Append(' ').Append(dMin);
+      if (dP > 0)
+        sb.Append(' ').Append(ServerFlags.SpecDraftPMin).Append(' ').Append(dP.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture));
+    }
+    else if (p.MtpAvailable && p.MtpChecked && g.HasMtp)
     {
       int dMax = p.DraftMax;
       int dMin = Math.Min(p.DraftMin, dMax);

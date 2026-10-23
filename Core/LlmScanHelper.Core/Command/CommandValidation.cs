@@ -38,6 +38,7 @@ public static class CommandValidation
   public const string FitWithSplitModeTensor = "FitWithSplitModeTensor";
   public const string KvTypeNotAllowed = "KvTypeNotAllowed";
   public const string MtpWithoutMtp = "MtpWithoutMtp";
+  public const string ExternalMtpHeadWithoutMtp = "ExternalMtpHeadWithoutMtp";
   public const string ManualSplitWithoutDevices = "ManualSplitWithoutDevices";
   public const string InvalidTensorSplit = "InvalidTensorSplit";
   public const string ReasoningEffortUnsupported = "ReasoningEffortUnsupported";
@@ -51,7 +52,8 @@ public static class CommandValidation
   {
     UbatchGtBatch, SlotsNonPositive, PerSlotNonPositive, PerSlotExceedsModelCtx,
     PerSlotCapIneffective, TotalCtxExceedsModelCtx, CacheIdleSlotsWithoutRam,
-    FitWithSplitModeTensor, KvTypeNotAllowed, MtpWithoutMtp, ManualSplitWithoutDevices,
+    FitWithSplitModeTensor, KvTypeNotAllowed, MtpWithoutMtp, ExternalMtpHeadWithoutMtp,
+    ManualSplitWithoutDevices,
     InvalidTensorSplit, ReasoningEffortUnsupported, ReasoningEffortUnknownList,
     ReasoningEffortInvalidValue, ReasonPreserveUnconfirmed, KvUnifiedOffWithManySlots,
   };
@@ -73,6 +75,7 @@ public static class CommandValidation
       [FitWithSplitModeTensor] = (ValidationSeverity.Error, "AUTO (--fit on) + split-mode tensor (сервер упадёт)"),
       [KvTypeNotAllowed] = (ValidationSeverity.Error, "тип KV вне 9 допустимых значений"),
       [MtpWithoutMtp] = (ValidationSeverity.Warning, "MTP включён, но в модели нет MTP/nextn-тензоров"),
+      [ExternalMtpHeadWithoutMtp] = (ValidationSeverity.Warning, "внешняя MTP-голова выбрана, но MTP выключен"),
       [ManualSplitWithoutDevices] = (ValidationSeverity.Warning, "MANUAL без списка устройств (раскладка не определена)"),
       [InvalidTensorSplit] = (ValidationSeverity.Warning, "число ненулевых пропорций --tensor-split > числу выбранных устройств"),
       [ReasoningEffortUnsupported] = (ValidationSeverity.Warning, "effort выбран, но шаблон его не поддерживает"),
@@ -100,6 +103,7 @@ public static class CommandValidation
     RuleFitSplitMode(p, g, ctx, result);     // FitWithSplitModeTensor
     RuleKvTypes(p, g, ctx, result);          // KvTypeNotAllowed
     RuleMtp(p, g, ctx, result);              // MtpWithoutMtp
+    RuleExternalMtpHead(p, g, ctx, result);  // ExternalMtpHeadWithoutMtp
     RuleManualSplit(p, g, ctx, result);      // ManualSplitWithoutDevices / InvalidTensorSplit
     RuleReasoning(p, g, ctx, result);        // ReasoningEffort* / ReasonPreserve (S3: см. отчёт)
     RuleKvUnifiedOff(p, g, ctx, result);     // KvUnifiedOffWithManySlots
@@ -222,9 +226,20 @@ public static class CommandValidation
   /// MtpChecked по g.HasMtp; правило — защита от прямых параметров.</summary>
   private static void RuleMtp(LlamaServerParams p, GgufInfo? g, ContextConfig ctx, List<ValidationMessage> out_)
   {
-    if (p.MtpChecked && g is not null && !g.HasMtp)
+    // Внешняя голова (standalone draft) работает и без встроенной MTP — это штатный сценарий,
+    // поэтому при выбранной голове предупреждение не даём (иначе ложно билим бы на модели без MTP).
+    if (p.MtpChecked && g is not null && !g.HasMtp && string.IsNullOrEmpty(p.ExternalMtpHeadPath))
       out_.Add(new(ValidationSeverity.Warning, MtpWithoutMtp,
-        "MTP включён, но в модели нет MTP/nextn-тензоров: --spec-type draft-mtp не будет сгенерирован (флаг бесполезен). Отключи MTP или выбери модель с MTP.", "--spec-type"));
+        "MTP включён, но в модели нет MTP/nextn-тензоров: --spec-type draft-mtp не будет сгенерирован (флаг бесполезен). Отключи MTP, выбери модель с MTP или укажи внешнюю голову.", "--spec-type"));
+  }
+
+  /// <summary>ExternalMtpHeadWithoutMtp: внешняя голова выбрана, но MTP выключен — черновик не
+  /// эмитируется. Warning: пользователь, скорее всего, забыл включить MTP.</summary>
+  private static void RuleExternalMtpHead(LlamaServerParams p, GgufInfo? g, ContextConfig ctx, List<ValidationMessage> out_)
+  {
+    if (!string.IsNullOrEmpty(p.ExternalMtpHeadPath) && !p.MtpChecked)
+      out_.Add(new(ValidationSeverity.Warning, ExternalMtpHeadWithoutMtp,
+        "Внешняя MTP-голова выбрана, но MTP выключен: --spec-type draft-simple с --spec-draft-model не будет сгенерирован. Включи MTP, чтобы черновик работал.", "--spec-draft-model"));
   }
 
   /// <summary>MANUAL-раскладка: ManualSplitWithoutDevices (нет устройств) / InvalidTensorSplit

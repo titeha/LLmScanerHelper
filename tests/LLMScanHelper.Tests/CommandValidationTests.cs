@@ -41,10 +41,10 @@ public class CommandValidationTests
   // ==================== Каталог: стабильные ID + таблица «код → severity» ==========
 
   [Fact]
-  public void Catalog_ContainsAllSeventeenRules()
+  public void Catalog_ContainsAllEighteenRules()
   {
-    Assert.Equal(17, CommandValidation.All.Count());
-    Assert.Equal(17, CommandValidation.Catalog.Count);
+    Assert.Equal(18, CommandValidation.All.Count());
+    Assert.Equal(18, CommandValidation.Catalog.Count);
     foreach (string id in CommandValidation.All)
       Assert.True(CommandValidation.Catalog.ContainsKey(id), $"каталог не содержит {id}");
   }
@@ -60,6 +60,7 @@ public class CommandValidationTests
   [InlineData(CommandValidation.FitWithSplitModeTensor, ValidationSeverity.Error)]
   [InlineData(CommandValidation.KvTypeNotAllowed, ValidationSeverity.Error)]
   [InlineData(CommandValidation.MtpWithoutMtp, ValidationSeverity.Warning)]
+  [InlineData(CommandValidation.ExternalMtpHeadWithoutMtp, ValidationSeverity.Warning)]
   [InlineData(CommandValidation.ManualSplitWithoutDevices, ValidationSeverity.Warning)]
   [InlineData(CommandValidation.InvalidTensorSplit, ValidationSeverity.Warning)]
   [InlineData(CommandValidation.ReasoningEffortUnsupported, ValidationSeverity.Warning)]
@@ -383,7 +384,43 @@ public class CommandValidationTests
     Assert.False(Has(Validate(p, Gguf(hasMtp: true)), CommandValidation.MtpWithoutMtp));
   }
 
-  // ==================== 11. ManualSplitWithoutDevices (Warning) =======================
+  // Внешняя голова (standalone draft) работает и без встроенной MTP — поэтому MtpWithoutMtp
+  // не даем, когда голова выбрана (штатный сценарий, а не ошибка).
+  [Fact]
+  public void MtpWithoutMtp_ExternalHeadChosen_NoFinding()
+  {
+    var p = new LlamaServerParams { MtpAvailable = false, MtpChecked = true, ExternalMtpHeadPath = "/models/head-mtp.gguf" };
+    Assert.False(Has(Validate(p, Gguf(hasMtp: false)), CommandValidation.MtpWithoutMtp));
+  }
+
+  // ==================== 11. ExternalMtpHeadWithoutMtp (Warning) =======================
+
+  [Fact]
+  public void ExternalMtpHeadWithoutMtp_HeadSetButMtpOff_FiresWarning()
+  {
+    var p = new LlamaServerParams { MtpChecked = false, ExternalMtpHeadPath = "/models/head-mtp.gguf" };
+    var m = Find(Validate(p, Gguf(hasMtp: false)), CommandValidation.ExternalMtpHeadWithoutMtp);
+
+    Assert.NotNull(m);
+    Assert.Equal(ValidationSeverity.Warning, m!.Severity);
+    Assert.Equal("--spec-draft-model", m.Parameter);
+  }
+
+  [Fact]
+  public void ExternalMtpHeadWithoutMtp_HeadSetAndMtpOn_NoFinding()
+  {
+    var p = new LlamaServerParams { MtpChecked = true, ExternalMtpHeadPath = "/models/head-mtp.gguf" };
+    Assert.False(Has(Validate(p, Gguf(hasMtp: false)), CommandValidation.ExternalMtpHeadWithoutMtp));
+  }
+
+  [Fact]
+  public void ExternalMtpHeadWithoutMtp_NoHead_NoFinding()
+  {
+    var p = new LlamaServerParams { MtpChecked = false };
+    Assert.False(Has(Validate(p, Gguf(hasMtp: false)), CommandValidation.ExternalMtpHeadWithoutMtp));
+  }
+
+  // ==================== 12. ManualSplitWithoutDevices (Warning) =======================
 
   [Fact]
   public void ManualSplitWithoutDevices_ManualAndEmptyDevices_FiresWarning()
