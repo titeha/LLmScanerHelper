@@ -151,6 +151,9 @@ namespace LlmScanHelper.ViewModels
         ReasoningEffort = "";
         MtpAvailable = false;
         MtpChecked = false;
+        _externalMtpHeadCandidates = Array.Empty<string>();
+        OnPropertyChanged(nameof(HasExternalMtpHead));
+        OnPropertyChanged(nameof(IsMtpSectionVisible));
         ExternalMtpHeadPath = null;
         ReasoningAvailable = false;
         ReasoningMode = AppDefaults.DefaultReasoningMode;
@@ -225,6 +228,13 @@ namespace LlmScanHelper.ViewModels
 
         MtpAvailable = g.HasMtp;
         MtpChecked = MtpAvailable && ms.MtpChecked;
+
+        // Внешние MTP-головы, привязанные к этой модели (шаг 1). Список кандидатов для выбора в UI.
+        _externalMtpHeadCandidates = m.ExternalMtpHeadPaths.Count > 0
+          ? new List<string>(m.ExternalMtpHeadPaths)
+          : Array.Empty<string>();
+        OnPropertyChanged(nameof(HasExternalMtpHead));
+        OnPropertyChanged(nameof(IsMtpSectionVisible));
 
         DraftMax = Math.Clamp(ms.DraftMax, 1, 16);
         DraftMin = Math.Clamp(ms.DraftMin, 0, DraftMax);

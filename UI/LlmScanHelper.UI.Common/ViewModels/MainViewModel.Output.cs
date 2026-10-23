@@ -89,7 +89,7 @@ namespace LlmScanHelper.ViewModels
       RepeatPenalty = RepeatPenalty, RepeatLastN = RepeatLastN, PresencePenalty = PresencePenalty,
       FrequencyPenalty = FrequencyPenalty, Seed = Seed,
       MtpAvailable = MtpAvailable, MtpChecked = MtpChecked, DraftMax = DraftMax, DraftMin = DraftMin,
-      DraftP = DraftP, DraftK = DraftK, DraftV = DraftV,
+      DraftP = DraftP, DraftK = DraftK, DraftV = DraftV, ExternalMtpHeadPath = ExternalMtpHeadPath,
       ReasoningMode = ReasoningMode, ReasoningPreserve = ReasoningPreserve, ReasonBudget = ReasonBudget,
       ReasonBudgetMessage = ReasonBudgetMessage,
       ContextConfig = BuildContextConfig(),

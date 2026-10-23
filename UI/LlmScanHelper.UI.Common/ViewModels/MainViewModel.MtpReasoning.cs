@@ -47,8 +47,11 @@ namespace LlmScanHelper.ViewModels
       }
     }
 
-    /// <summary>Поля draft-группы активны только при включённом и доступном MTP.</summary>
-    public bool IsMtpControlsEnabled => MtpAvailable && MtpChecked;
+    /// <summary>Поля draft-группы активны при включённой встроенной MTP или выбранной внешней голове.</summary>
+    public bool IsMtpControlsEnabled => (MtpAvailable && MtpChecked) || IsExternalMtpHeadSelected;
+
+    /// <summary>Секция MTP показывается, если есть встроенная MTP или выбранная внешняя голова.</summary>
+    public bool IsMtpSectionVisible => MtpAvailable || HasExternalMtpHead;
 
     /// <summary>Подсказка, почему MTP недоступен (пустая — доступен).</summary>
     public string MtpLockReason =>
@@ -93,13 +96,35 @@ namespace LlmScanHelper.ViewModels
     private string _draftV = "q8_0";
     public string DraftV { get => _draftV; set { if (Set(ref _draftV, value)) SaveSoon(); } }
 
+    // Список внешних MTP-голов, привязанных к текущей модели (шаг 1: привязка в сканере к родителю).
+    // В ModelEntry.ExternalMtpHeadPaths — «родительская» копия для split-моделей; файл один, берём первый.
+    private IReadOnlyList<string> _externalMtpHeadCandidates = Array.Empty<string>();
+    public IReadOnlyList<string> ExternalMtpHeadCandidates => _externalMtpHeadCandidates;
+
+    /// <summary>Есть ли у текущей модели внешняя MTP-голова (standalone draft) для выбора.</summary>
+    public bool HasExternalMtpHead => _externalMtpHeadCandidates.Count > 0;
+
+    /// <summary>Выбрана ли внешняя голова. Приоритет над встроенной MTP в эмиссии билдера.</summary>
+    public bool IsExternalMtpHeadSelected => ExternalMtpHeadPath != null;
+
     // Внешняя MTP-голова (standalone draft, --spec-draft-model). Путь к выбранному файлу-черновику;
-    // null — голова не выбрана. Выбор из списка кандидатов (шаг 4), фиксация в настройках по-модельно.
+    // null — голова не выбрана. Выбор из списка кандидатов (шаг 5 UI), фиксация в настройках по-модельно.
+    // Выбор головы автоматически включает спекуляцию (MtpChecked): внешняя голова эмитится только с
+    // включённым speculative-decoding (--spec-type draft-simple) — требование билдера.
     private string? _externalMtpHeadPath;
     public string? ExternalMtpHeadPath
     {
       get => _externalMtpHeadPath;
-      set { if (Set(ref _externalMtpHeadPath, value)) SaveSoon(); }
+      set
+      {
+        if (!Set(ref _externalMtpHeadPath, value))
+          return;
+        if (ExternalMtpHeadPath != null)
+          MtpChecked = true; // выбранная голова ⇒ спекуляция включена (и эмиссия в билдере)
+        OnPropertyChanged(nameof(IsExternalMtpHeadSelected));
+        OnPropertyChanged(nameof(IsMtpControlsEnabled));
+        SaveSoon();
+      }
     }
 
     private bool _reasoningAvailable;
