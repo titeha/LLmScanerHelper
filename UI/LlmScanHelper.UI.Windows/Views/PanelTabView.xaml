@@ -525,7 +525,9 @@
                             Margin="0,6,0,0"
                             Visibility="{Binding IsMtpSectionVisible, Converter={StaticResource BoolToVis}}">
                     <StackPanel>
-                      <!-- Внешняя MTP-голова: видна, только если у модели есть кандидат. Путь — полный. -->
+                      <!-- Внешняя MTP-голова: видна, только если у модели есть кандидат.
+                           Внутри combobox хранится полный путь (SelectedItem), показывается только
+                           имя файла без расширения (DataTemplate + converter). -->
                       <StackPanel Style="{StaticResource Row}">
                         <TextBlock Text="внешняя голова:"
                                    Style="{StaticResource Lbl}"
@@ -535,7 +537,16 @@
                                   ItemsSource="{Binding ExternalMtpHeadCandidates}"
                                   SelectedItem="{Binding ExternalMtpHeadPath}"
                                   IsEnabled="{Binding IsMtpControlsEnabled}"
-                                  ToolTip="{x:Static t:ToolTips.ExternalMtpHead}" />
+                                  ToolTip="{x:Static t:ToolTips.ExternalMtpHead}">
+                          <ComboBox.Resources>
+                            <ctrl:PathToNameConverter x:Key="PathToName" />
+                          </ComboBox.Resources>
+                          <ComboBox.ItemTemplate>
+                            <DataTemplate>
+                              <TextBlock Text="{Binding Converter={StaticResource PathToName}}" />
+                            </DataTemplate>
+                          </ComboBox.ItemTemplate>
+                        </ComboBox>
                       </StackPanel>
                       <StackPanel Style="{StaticResource Row}">
                         <CheckBox Content="включить"

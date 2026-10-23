@@ -4,12 +4,15 @@
              xmlns:lsc="clr-namespace:LlmScanHelper.Models.Command;assembly=LlmScanHelper.Core"
              xmlns:t="clr-namespace:LlmScanHelper.Texts;assembly=LlmScanHelper.UI.Common"
              xmlns:views="clr-namespace:LlmScanHelper.Views"
+             xmlns:local="clr-namespace:LlmScanHelper;assembly=LLMScanHelper"
              xmlns:converters="clr-namespace:Avalonia.Controls.Converters;assembly=Avalonia.Controls"
              x:Class="LlmScanHelper.Views.PanelTabView">
 
   <UserControl.Resources>
     <!-- Встроенный конвертер: enum → bool (сравнение с ConverterParameter). Не добавляет код (§3). -->
     <converters:EnumToBoolConverter x:Key="CtxCvt" />
+    <!-- Внешняя MTP-голова: полный путь → имя файла без расширения (combobox, см. MtpHeadPath). -->
+    <local:PathToNameConverter x:Key="PathToName" />
   </UserControl.Resources>
   <DockPanel>
         <!-- Инструментальная полоса -->
@@ -418,7 +421,9 @@
                   <!-- Возможность — свой раскрываемый контейнер; в модели отсутствует — не показывается. -->
                   <Expander Header="MTP (draft-mtp)" IsExpanded="True" Margin="0,6,0,0" IsVisible="{Binding IsMtpSectionVisible}">
                     <StackPanel Margin="0,3,0,0">
-                      <!-- Внешняя MTP-голова: видна, только если у модели есть кандидат. -->
+                      <!-- Внешняя MTP-голова: видна, только если у модели есть кандидат.
+                           Внутри combobox хранится полный путь (SelectedItem), показывается только
+                           имя файла без расширения (DataTemplate + converter). -->
                       <StackPanel Orientation="Horizontal" IsVisible="{Binding HasExternalMtpHead}">
                         <TextBlock Text="внешняя голова:"
                                    VerticalAlignment="Center"
@@ -427,7 +432,13 @@
                                   ItemsSource="{Binding ExternalMtpHeadCandidates}"
                                   SelectedItem="{Binding ExternalMtpHeadPath}"
                                   IsEnabled="{Binding IsMtpControlsEnabled}"
-                                  ToolTip.Tip="{x:Static t:ToolTips.ExternalMtpHead}" />
+                                  ToolTip.Tip="{x:Static t:ToolTips.ExternalMtpHead}">
+                          <ComboBox.ItemTemplate>
+                            <DataTemplate>
+                              <TextBlock Text="{Binding Converter={StaticResource PathToName}}" />
+                            </DataTemplate>
+                          </ComboBox.ItemTemplate>
+                        </ComboBox>
                       </StackPanel>
                       <StackPanel Orientation="Horizontal">
                         <CheckBox Content="включить"
