@@ -198,7 +198,11 @@ public class ViewmodelWiringTests
     vm.PerSlotContextLimit = 32768;
 
     var changed = new List<string>();
-    vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+    // PropertyName — nullable (то же событие для CollectionChanged): собираем только именованные.
+    vm.PropertyChanged += (_, e) =>
+    {
+      if (e.PropertyName is not null) changed.Add(e.PropertyName);
+    };
 
     vm.Slots = 3;                       // смена слотов → пересчёт подписи
     Assert.Contains("ComputedTotalContextText", changed);
@@ -257,6 +261,7 @@ public class ViewmodelWiringTests
 
     var p = vm.ToParams();
     var cfg = p.ContextConfig;
+    Assert.NotNull(cfg);
 
     Assert.Equal(TriStateFlag.Default, cfg.UnifiedKv);
     Assert.Equal(TriStateFlag.Default, cfg.CacheIdleSlots);
@@ -406,7 +411,7 @@ public class ViewmodelWiringTests
       // Не дубль: запись одна (программный Id записи не переписывается на живой Id бэкенда —
       // это стабильный ключ каталога, поэтому проверяем только отсутствие дубликата).
       Assert.Single(vm.CatalogItems);
-      Assert.Equal(1, store.Settings.Devices.Count);
+      Assert.Single(store.Settings.Devices);
     }
     finally { if (File.Exists(tmp)) File.Delete(tmp); }
   }

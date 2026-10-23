@@ -351,8 +351,8 @@ public class GgufScannerGroupingTests
         Assert.Equal("alpha", res.Models[0].FileName);
         // ...
         // ошибка несуществующего каталога — в предупреждениях
-        Assert.Equal(1, res.Warnings.Count);
-        Assert.Contains(missing, res.Warnings[0]);
+        string warning = Assert.Single(res.Warnings);
+        Assert.Contains(missing, warning);
     }
 
     [Fact]
