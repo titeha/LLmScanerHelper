@@ -159,6 +159,113 @@ public class GgufScannerGroupingTests
         Assert.EndsWith(" [draft]", m.DisplayName);
     }
 
+    // ===================== внешние MTP-головы =====================
+
+    [Fact]
+    public void Суфкс_голова_связывается_с_родителем_по_папке()
+    {
+        using var tmp = new TempDir();
+        // У модели суфкс квантизации — у головы его нет: связь по границе разделителя.
+        MakeFile(tmp.Dir, "Qwen3-8-Flash-Next.Q4_K_M.gguf");
+        MakeFile(tmp.Dir, "Qwen3-8-Flash-Next-mtp.gguf");
+
+        var res = GgufScannerService.Scan(tmp.Dir);
+
+        var parent = res.Models.Single(m => m.FileName == "Qwen3-8-Flash-Next.Q4_K_M");
+        var head = res.Models.Single(m => m.FileName == "Qwen3-8-Flash-Next-mtp");
+        Assert.Equal(ModelKind.Main, parent.Kind);
+        Assert.Equal(ModelKind.Draft, head.Kind);
+        // Голова осталась отдельной записью — скрытия нет.
+        Assert.Equal(2, res.Models.Count);
+        Assert.Single(parent.ExternalMtpHeadPaths);
+        Assert.Equal(head.FullPath, parent.ExternalMtpHeadPaths[0]);
+    }
+
+    [Fact]
+    public void Префкс_голова_связывается_с_родителем()
+    {
+        using var tmp = new TempDir();
+        MakeFile(tmp.Dir, "Qwen3-8-Flash-Next.Q4_K_M.gguf");
+        MakeFile(tmp.Dir, "mtp-Qwen3-8-Flash-Next.gguf");
+
+        var res = GgufScannerService.Scan(tmp.Dir);
+
+        var parent = res.Models.Single(m => m.FileName == "Qwen3-8-Flash-Next.Q4_K_M");
+        var head = res.Models.Single(m => m.FileName == "mtp-Qwen3-8-Flash-Next");
+        Assert.Single(parent.ExternalMtpHeadPaths);
+        Assert.Equal(head.FullPath, parent.ExternalMtpHeadPaths[0]);
+    }
+
+    [Fact]
+    public void Несколько_голов_даются_отсортированными_списком()
+    {
+        using var tmp = new TempDir();
+        MakeFile(tmp.Dir, "Model.Q4_K_M.gguf");
+        MakeFile(tmp.Dir, "mtp-Model.gguf");
+        MakeFile(tmp.Dir, "Model-draft.gguf");
+
+        var res = GgufScannerService.Scan(tmp.Dir);
+
+        var parent = res.Models.Single(m => m.FileName == "Model.Q4_K_M");
+        Assert.Equal(2, parent.ExternalMtpHeadPaths.Count);
+        // Сортировка по имени (InvariantCulture, без регистра): «Model-draft» < «mtp-Model».
+        Assert.Equal("Model-draft.gguf", Path.GetFileName(parent.ExternalMtpHeadPaths[0]));
+        Assert.Equal("mtp-Model.gguf", Path.GetFileName(parent.ExternalMtpHeadPaths[1]));
+    }
+
+    [Fact]
+    public void Без_головы_список_пуст_даже_если_рядом_черновики()
+    {
+        using var tmp = new TempDir();
+        MakeFile(tmp.Dir, "Model.Q4_K_M.gguf");
+        MakeFile(tmp.Dir, "unrelated-draft.gguf"); // stem «unrelated» — не наш родитель
+
+        var res = GgufScannerService.Scan(tmp.Dir);
+
+        var parent = res.Models.Single(m => m.FileName == "Model.Q4_K_M");
+        Assert.Empty(parent.ExternalMtpHeadPaths);
+    }
+
+    [Fact]
+    public void Голова_из_чужой_папки_не_связывается()
+    {
+        using var tmp = new TempDir();
+        MakeFile(tmp.Dir, "Model.Q4_K_M.gguf");
+        var sub = Path.Combine(tmp.Dir, "heads");
+        MakeFile(sub, "mtp-Model.gguf"); // та же папка, но не корень скана
+
+        var res = GgufScannerService.Scan(tmp.Dir);
+
+        var parent = res.Models.Single(m => m.FileName == "Model.Q4_K_M");
+        Assert.Empty(parent.ExternalMtpHeadPaths);
+    }
+
+    [Fact]
+    public void Срединная_форма_не_связывается_с_родителем()
+    {
+        using var tmp = new TempDir();
+        MakeFile(tmp.Dir, "Model-Q4_K_M.gguf");
+        MakeFile(tmp.Dir, "Foo-draft-Bar.gguf"); // «-draft» внутри — не маркер головы
+
+        var res = GgufScannerService.Scan(tmp.Dir);
+
+        var parent = res.Models.Single(m => m.FileName == "Model-Q4_K_M");
+        Assert.Empty(parent.ExternalMtpHeadPaths);
+    }
+
+    [Fact]
+    public void Префкс_голова_не_сливается_соседней_моделью_без_разделителя()
+    {
+        using var tmp = new TempDir();
+        MakeFile(tmp.Dir, "ModelX.Q4_K_M.gguf"); // «ModelX» — не начинается с границы «Model»
+        MakeFile(tmp.Dir, "mtp-Model.gguf");
+
+        var res = GgufScannerService.Scan(tmp.Dir);
+
+        var parent = res.Models.Single(m => m.FileName == "ModelX.Q4_K_M");
+        Assert.Empty(parent.ExternalMtpHeadPaths);
+    }
+
     // ===================== ложная группировка =====================
 
     [Fact]

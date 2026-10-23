@@ -29,6 +29,12 @@ namespace LlmScanHelper.Models
     // Полный список mmproj-файлов рядом (включая все шарды проекторов); LocalMmproj — по одному на набор.
     public List<string> MmprojShardPaths { get; init; } = new();
 
+    // Внешние MTP-головы (standalone draft, `--spec-draft-model`): .gguf в той же папке, stem
+    // которой получается из имени головы снятием маркера (`mtp-`/`draft-` в начале или
+    // `-mtp`/`-draft` в конце). Как и LocalMmproj — прикрепили к родителю, но отдельной записью
+    // в каталог не пошли (см. GgufScannerService). Упорядочены по имени.
+    public List<string> ExternalMtpHeadPaths { get; init; } = new();
+
     public override string ToString() => DisplayName;
   }
 
