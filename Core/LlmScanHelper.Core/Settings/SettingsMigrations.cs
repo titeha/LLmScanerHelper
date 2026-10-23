@@ -1,3 +1,5 @@
+using LlmScanHelper.Models.Command;
+
 namespace LlmScanHelper.Models.Settings
 {
   /// <summary>
@@ -8,10 +10,13 @@ namespace LlmScanHelper.Models.Settings
   /// Порядок шагов (стабильный контракт):
   ///   1. <see cref="MigrateCatalogs"/>  — мостик ModelsRoot (строка → список каталогов);
   ///   2. <see cref="MigrateReasoning"/> — мостик ReasoningChecked (bool → ReasoningMode);
-  ///   3. <see cref="Migrate4To5"/>      — версия 4.0→5.0, мосты резервов VRAM (ReserveV100/Rtx → Compute/Desktop).
+  ///   3. <see cref="Migrate4To5"/>      — версия 4.0→5.0, мосты резервов VRAM (ReserveV100/Rtx → Compute/Desktop);
+  ///   4. <see cref="MigratePerModel"/>  — версия 5.0→5.1, по-модельные серверные параметры
+  ///     (Batch/UBatch/Slots/Threads, кэш/KV, режим/лимит контекста, sampling) переносятся
+  ///     из Global в профиль модели, если профиль ещё не задавал это поле (маркер — дефолт AppDefaults).
   ///
   /// Каждый шаг идемпотентен: повторный прогон по уже мигрированным данным ничего не ломает
-  /// (мостики уже null → переносить нечего, версия уже "5.0").
+  /// (мостики уже null → переносить нечего, версии уже повышены, а копирование дефолта в дефолт — без изменений).
   /// </summary>
   public static class SettingsMigrations
   {
@@ -75,6 +80,64 @@ namespace LlmScanHelper.Models.Settings
 
       // Помечаем схему как пятёрку. Не пишем вниз, если файл изначально был новее (это делает Load).
       s.SettingsVersion = "5.0";
+    }
+
+    /// <summary>
+    /// Миграция схемы 5.0 → 5.1: по-модельные серверные параметры.
+    ///
+    /// Ранее Batch/UBatch/Slots/Threads, кэш/KV-механики, режим и перслотный лимит контекста,
+    /// а также sampling хранились в Global (один набор на всё приложение). F6 делает их
+    /// индивидуальными: значения из Global переносятся в каждый существующий профиль модели,
+    /// если профиль не задавало это поле явно (маркер «не задано» — дефолт из AppDefaults).
+    /// Глобальные поля остаются в схеме как шаблон дефолтов для новых моделей.
+    ///
+    /// Шаг идемпотентен: для уже мигрированного профиля переносимые поля уже не равны дефолту
+    /// (или равны дефолту в обоих случаях — копирование без изменений), версия уже «5.1».
+    /// </summary>
+    public static void MigratePerModel(AppSettings s)
+    {
+      // Для каждого существующего профиля «запекаем» глобальные дефолты в переносимые поля,
+      // если профиль их не задавал. Версию поднимаем последним шагом.
+      foreach (var ms in s.PerModel.Values)
+        ApplyGlobalDefaultsToModel(ms, s.Global);
+
+      // Помечаем схему как 5.1. Не пишем вниз, если файл изначально был новее (this делает Load).
+      s.SettingsVersion = "5.1";
+    }
+
+    /// <summary>
+    /// Копирует переносимые (по-модельные) поля из глобального шаблона в профиль, только если
+    /// профиль не задавал поле явно (маркер «не задано» — дефолт из AppDefaults / Default / null).
+    /// Общий для <see cref="MigratePerModel"/> (существующие профили) и новых моделей
+    /// (<c>SettingsStore.GetOrCreateModel</c>): для новой модели все поля на дефолте → копируются все.
+    /// Импотентен: повторяное вызов с уже заданными полями ничего не меняет.
+    /// </summary>
+    internal static void ApplyGlobalDefaultsToModel(ModelSettings ms, GlobalParams g)
+    {
+      // Режим/лимит/кэш/KV (аналогично GlobalParams: Default/null = «не задано»).
+      if (ms.Mode == ContextMode.TotalPool) ms.Mode = g.Mode;
+      if (ms.PerSlotContextLimit == null) ms.PerSlotContextLimit = g.PerSlotContextLimit;
+      if (ms.KvOffload == TriStateFlag.Default) ms.KvOffload = g.KvOffload;
+      if (ms.CacheRamMiB == null) ms.CacheRamMiB = g.CacheRamMiB;
+      if (ms.CacheIdleSlots == TriStateFlag.Default) ms.CacheIdleSlots = g.CacheIdleSlots;
+
+      // Нагрузка под модель (дефолт AppDefaults = «не задано»).
+      if (ms.Batch == AppDefaults.DefaultBatch) ms.Batch = g.Batch;
+      if (ms.UBatch == AppDefaults.DefaultUBatch) ms.UBatch = g.UBatch;
+      if (ms.Slots == AppDefaults.DefaultSlots) ms.Slots = g.Slots;
+      if (ms.Threads == 0) ms.Threads = g.Threads;
+
+      // Sampling (дефолты нейтральны, эмитятся только при активации).
+      if (ms.SamplingEnabled == AppDefaults.DefaultSamplingEnabled) ms.SamplingEnabled = g.SamplingEnabled;
+      if (ms.Temp == AppDefaults.DefaultTemp) ms.Temp = g.Temp;
+      if (ms.TopK == AppDefaults.DefaultTopK) ms.TopK = g.TopK;
+      if (ms.TopP == AppDefaults.DefaultTopP) ms.TopP = g.TopP;
+      if (ms.MinP == AppDefaults.DefaultMinP) ms.MinP = g.MinP;
+      if (ms.RepeatPenalty == AppDefaults.DefaultRepeatPenalty) ms.RepeatPenalty = g.RepeatPenalty;
+      if (ms.RepeatLastN == AppDefaults.DefaultRepeatLastN) ms.RepeatLastN = g.RepeatLastN;
+      if (ms.PresencePenalty == AppDefaults.DefaultPresencePenalty) ms.PresencePenalty = g.PresencePenalty;
+      if (ms.FrequencyPenalty == AppDefaults.DefaultFrequencyPenalty) ms.FrequencyPenalty = g.FrequencyPenalty;
+      if (ms.Seed == AppDefaults.DefaultSeed) ms.Seed = g.Seed;
     }
   }
 }

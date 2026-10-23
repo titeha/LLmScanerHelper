@@ -37,7 +37,7 @@ public class SettingsV5MigrationTests
       Assert.Null(store.Settings.ModelsRoot);   // мостик обнулён
 
       // Версия поднята.
-      Assert.Equal("5.0", store.Settings.SettingsVersion);
+      Assert.Equal("5.1", store.Settings.SettingsVersion);
 
       // Резервы перенесены в новые поля, мосты null.
       Assert.Equal(0.5, store.Settings.Global.ReserveComputeGiB);
@@ -59,10 +59,13 @@ public class SettingsV5MigrationTests
       Assert.Equal("W:\\LLStudio\\Models\\mmproj-qwen3.gguf", qwen.MmprojPath);
       Assert.True(qwen.MmprojEnabled);
 
-      // Sampling на месте.
-      Assert.True(store.Settings.Global.SamplingEnabled);
-      Assert.Equal(0.7, store.Settings.Global.Temp);
-      Assert.Equal(30, store.Settings.Global.TopK);
+      // Sampling переносится в профиль модели (F6): дефолты модели забиты из Global.
+      Assert.True(qwen.SamplingEnabled);
+      Assert.Equal(0.7, qwen.Temp);
+      Assert.Equal(30, qwen.TopK);
+      // Нагрузка переносится в профиль: Slots/Threads из Global забиты в модель.
+      Assert.Equal(2, qwen.Slots);
+      Assert.Equal(8, qwen.Threads);
 
       // Повторное сохранение + загрузка без потерь.
       store.Save(store.Settings);
@@ -176,8 +179,9 @@ public class SettingsV5MigrationTests
     SettingsMigrations.MigrateCatalogs(s);
     SettingsMigrations.MigrateReasoning(s);
     SettingsMigrations.Migrate4To5(s);
+    SettingsMigrations.MigratePerModel(s);
 
-    Assert.Equal("5.0", s.SettingsVersion);
+    Assert.Equal("5.1", s.SettingsVersion);
     Assert.Equal(1.25, s.Global.ReserveComputeGiB);
     Assert.Equal(2.5, s.Global.ReserveDesktopGiB);
     Assert.Null(s.Global.ReserveV100GiB);
@@ -197,10 +201,11 @@ public class SettingsV5MigrationTests
       }
     };
 
-    // Порядок как в Load: сначала каталоги, потом reasoning.
+    // Порядок как в Load: сначала каталоги, потом reasoning, потом per-model.
     SettingsMigrations.MigrateCatalogs(s);
     SettingsMigrations.MigrateReasoning(s);
     SettingsMigrations.Migrate4To5(s);
+    SettingsMigrations.MigratePerModel(s);
 
     Assert.Equal("W:\\Models", s.Catalogs[0]);
     Assert.Null(s.ModelsRoot);
@@ -226,11 +231,13 @@ public class SettingsV5MigrationTests
     SettingsMigrations.MigrateCatalogs(s);
     SettingsMigrations.MigrateReasoning(s);
     SettingsMigrations.Migrate4To5(s);
+    SettingsMigrations.MigratePerModel(s);
     SettingsMigrations.MigrateCatalogs(s);
     SettingsMigrations.MigrateReasoning(s);
     SettingsMigrations.Migrate4To5(s);
+    SettingsMigrations.MigratePerModel(s);
 
-    Assert.Equal("5.0", s.SettingsVersion);
+    Assert.Equal("5.1", s.SettingsVersion);
     Assert.Equal(0.75, s.Global.ReserveComputeGiB);
     Assert.Equal(2.0, s.Global.ReserveDesktopGiB);
   }
@@ -325,7 +332,7 @@ public class SettingsV5MigrationTests
       var store = new SettingsStore(tmp);
       store.Load();   // не должен бросить
 
-      Assert.Equal("5.0", store.Settings.SettingsVersion); // дефолт
+      Assert.Equal("5.1", store.Settings.SettingsVersion); // дефолт
       Assert.True(store.Settings.PerModel.Count == 0);
       // Корень бит — файл уведён в .bad (существующее поведение).
       Assert.True(File.Exists(tmp + ".bad"));
@@ -350,7 +357,7 @@ public class SettingsV5MigrationTests
       store.Load();   // не должен бросить
 
       Assert.True(store.LoadedFromNewerVersion);
-      // Версия не понижена до 5.0 и не мигрирована.
+      // Версия не понижена до 5.1 и не мигрирована.
       Assert.Equal("6.0", store.Settings.SettingsVersion);
     }
     finally { if (File.Exists(tmp)) File.Delete(tmp); }
@@ -366,8 +373,8 @@ public class SettingsV5MigrationTests
       var store = new SettingsStore(tmp);
       store.Load();
 
-      // Отсутствие версии → миграция до 5.0.
-      Assert.Equal("5.0", store.Settings.SettingsVersion);
+      // Отсутствие версии → миграция до 5.1.
+      Assert.Equal("5.1", store.Settings.SettingsVersion);
       Assert.False(store.LoadedFromNewerVersion);
     }
     finally { if (File.Exists(tmp)) File.Delete(tmp); }
@@ -430,12 +437,114 @@ public class SettingsV5MigrationTests
       Write(tmp, SettingsV4Samples.JsonArrayInsteadOfObject());
       var store = new SettingsStore(tmp);
       store.Load();   // не должен бросить
-      Assert.Equal("5.0", store.Settings.SettingsVersion);
+      Assert.Equal("5.1", store.Settings.SettingsVersion);
     }
     finally
     {
       if (File.Exists(tmp + ".bad")) File.Delete(tmp + ".bad");
       if (File.Exists(tmp)) File.Delete(tmp);
     }
+  }
+
+  // ---- 14. MigratePerModel: перенос глобальными дефолтами в по-модельные поля (F6) ----
+
+  [Fact]
+  public void MigratePerModel_Bakes_Global_Into_Untouched_Models()
+  {
+    var s = new AppSettings
+    {
+      SettingsVersion = "5.0",
+      Global = new GlobalParams
+      {
+        Batch = 1024,
+        Slots = 4,
+        Threads = 12,
+        SamplingEnabled = true,
+        Temp = 0.6,
+        TopK = 25,
+      },
+      PerModel = new()
+      {
+        // Профиль без явных переносимых полей — дефолты → забиваем из Global.
+        ["W:\\Models\\a.gguf"] = new ModelSettings(),
+        // Профиль с уже заданными значениями — не трогаем.
+        ["W:\\Models\\b.gguf"] = new ModelSettings { Batch = 4096, Slots = 2, Threads = 6 }
+      }
+    };
+
+    SettingsMigrations.MigrateCatalogs(s);
+    SettingsMigrations.MigrateReasoning(s);
+    SettingsMigrations.Migrate4To5(s);
+    SettingsMigrations.MigratePerModel(s);
+
+    Assert.Equal("5.1", s.SettingsVersion);
+
+    var a = s.PerModel["W:\\Models\\a.gguf"];
+    Assert.Equal(1024, a.Batch);
+    Assert.Equal(4, a.Slots);
+    Assert.Equal(12, a.Threads);
+    Assert.True(a.SamplingEnabled);
+    Assert.Equal(0.6, a.Temp);
+    Assert.Equal(25, a.TopK);
+
+    // Индивидуальные значения b не затронуты.
+    var b = s.PerModel["W:\\Models\\b.gguf"];
+    Assert.Equal(4096, b.Batch);
+    Assert.Equal(2, b.Slots);
+    Assert.Equal(6, b.Threads);
+  }
+
+  [Fact]
+  public void MigratePerModel_Idempotent_ReRun_NoChange()
+  {
+    var s = new AppSettings
+    {
+      SettingsVersion = "5.1",
+      Global = new GlobalParams { Batch = 1024, Slots = 4 },
+      PerModel = new()
+      {
+        ["W:\\Models\\a.gguf"] = new ModelSettings { Batch = 1024, Slots = 4, Threads = 12 }
+      }
+    };
+
+    SettingsMigrations.MigratePerModel(s);
+    SettingsMigrations.MigratePerModel(s);
+
+    Assert.Equal("5.1", s.SettingsVersion);
+    Assert.Equal(1024, s.PerModel["W:\\Models\\a.gguf"].Batch);
+    Assert.Equal(4, s.PerModel["W:\\Models\\a.gguf"].Slots);
+  }
+
+  // ---- 15. GetOrCreateModel: новые модели наследуют глобальный шаблон (F6) ----
+
+  [Fact]
+  public void GetOrCreateModel_Initiates_New_Model_From_Global_Template()
+  {
+    string tmp = TempFile();
+    try
+    {
+      // Глобальные дефолты юзера (после F6 — шаблон для новых моделей).
+      Write(tmp, """
+        {
+          "SettingsVersion": "5.1",
+          "Global": { "Batch": 1024, "Slots": 4, "Threads": 12, "SamplingEnabled": true, "Temp": 0.6 }
+        }
+        """);
+      var store = new SettingsStore(tmp);
+      store.Load();
+
+      // Новая модель (отсутствует в PerModel) берёт дефолты из Global.
+      var ms = store.GetOrCreateModel("W:\\Models\\new.gguf");
+      Assert.Equal(1024, ms.Batch);
+      Assert.Equal(4, ms.Slots);
+      Assert.Equal(12, ms.Threads);
+      Assert.True(ms.SamplingEnabled);
+      Assert.Equal(0.6, ms.Temp);
+
+      // Повторный запрос того же пути не пересоздаёт профиль.
+      var same = store.GetOrCreateModel("W:\\Models\\new.gguf");
+      Assert.Same(ms, same);
+    }
+    finally { if (File.Exists(tmp)) File.Delete(tmp); }
   }
 }

@@ -112,12 +112,48 @@ namespace LlmScanHelper.Models.Settings
 
     public string MmprojPath { get; set; } = "";      // выбранный проектор
     public bool MmprojEnabled { get; set; }
+
+    // Переопределения серверных параметров под модель (F6).
+    // Ранее эти поля хранились в GlobalParams (один набор на всё приложение). F6 делает их
+    // индивидуальными: VM читает/пишет их из профиля модели, а Global оставляет как шаблон
+    // дефолтов для новых моделей (см. MigratePerModel и GetOrCreateModel).
+    // Нейтральные дефолты (Default tri-state / null / AppDefaults) не меняют команду
+    // нового профиля — билдер подставляет серверные дефолты (проверяется в S9).
+
+    // Режим задания контекста + перслотный лимит / unified KV / кэш (аналогично GlobalParams).
+    // Mode ≠ ModeIndex (последний — режим раскладки, остаётся глобальным).
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public ContextMode Mode { get; set; } = ContextMode.TotalPool;
+    public int? PerSlotContextLimit { get; set; }
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public TriStateFlag KvOffload { get; set; } = TriStateFlag.Default;
+    public int? CacheRamMiB { get; set; }
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public TriStateFlag CacheIdleSlots { get; set; } = TriStateFlag.Default;
+
+    // Нагрузка под модель (один набор на всё приложение → по-модельно).
+    public int Batch { get; set; } = AppDefaults.DefaultBatch;
+    public int UBatch { get; set; } = AppDefaults.DefaultUBatch;
+    public int Slots { get; set; } = AppDefaults.DefaultSlots;
+    public int Threads { get; set; } = 0;
+
+    // Sampling (параметры разработчика): дефолты нейтральны, эмитятся только при активации.
+    public bool SamplingEnabled { get; set; } = AppDefaults.DefaultSamplingEnabled;
+    public double Temp { get; set; } = AppDefaults.DefaultTemp;
+    public int TopK { get; set; } = AppDefaults.DefaultTopK;
+    public double TopP { get; set; } = AppDefaults.DefaultTopP;
+    public double MinP { get; set; } = AppDefaults.DefaultMinP;
+    public double RepeatPenalty { get; set; } = AppDefaults.DefaultRepeatPenalty;
+    public int RepeatLastN { get; set; } = AppDefaults.DefaultRepeatLastN;
+    public double PresencePenalty { get; set; } = AppDefaults.DefaultPresencePenalty;
+    public double FrequencyPenalty { get; set; } = AppDefaults.DefaultFrequencyPenalty;
+    public int Seed { get; set; } = AppDefaults.DefaultSeed;
   }
 
   /// <summary>Корневой объект settings.json.</summary>
   public sealed class AppSettings
   {
-    public string SettingsVersion { get; set; } = "5.0";
+    public string SettingsVersion { get; set; } = "5.1";
     // Корневые каталоги с моделями (ранее одна строка ModelsRoot).
     // Пустой по умолчанию; при старте без settings.json вьюмодель подставит дефолт.
     public List<string> Catalogs { get; set; } = new();
@@ -151,7 +187,7 @@ namespace LlmScanHelper.Models.Settings
   public sealed class SettingsStore
   {
     // Версия схемы, которую умеем писать. Сравнение для определения «чужой новее версии».
-    private static readonly Version CurrentSchemaVersion = new(5, 0);
+    private static readonly Version CurrentSchemaVersion = new(5, 1);
 
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
@@ -221,6 +257,7 @@ namespace LlmScanHelper.Models.Settings
         SettingsMigrations.MigrateCatalogs(Settings);
         SettingsMigrations.MigrateReasoning(Settings);
         SettingsMigrations.Migrate4To5(Settings);
+        SettingsMigrations.MigratePerModel(Settings);
       }
       catch
       {
@@ -413,6 +450,10 @@ namespace LlmScanHelper.Models.Settings
       if (!Settings.PerModel.TryGetValue(fullPath, out var ms))
       {
         ms = new ModelSettings();
+        // Новая модель: переносимые поля берём из глобального шаблона дефолтов (F6).
+        // Аналог MigratePerModel для только что созданного профиля — новые модели наследуют
+        // значения, которые юзер задавал глобально (после F6 Global = шаблон, а не источник).
+        SettingsMigrations.ApplyGlobalDefaultsToModel(ms, Settings.Global);
         Settings.PerModel[fullPath] = ms;
       }
       return ms;

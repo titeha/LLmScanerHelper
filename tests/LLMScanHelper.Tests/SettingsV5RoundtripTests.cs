@@ -270,7 +270,7 @@ public class SettingsV5RoundtripTests
       var store = new SettingsStore(tmp);
       store.Load();
 
-      Assert.Equal("5.0", store.Settings.SettingsVersion);
+      Assert.Equal("5.1", store.Settings.SettingsVersion);
       Assert.Empty(store.Settings.Devices);
     }
     finally { if (File.Exists(tmp)) File.Delete(tmp); }
