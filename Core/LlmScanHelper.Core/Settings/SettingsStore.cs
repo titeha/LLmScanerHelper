@@ -93,6 +93,10 @@ namespace LlmScanHelper.Models.Settings
     public string DraftK { get; set; } = "q8_0";
     public string DraftV { get; set; } = "q8_0";
 
+    // Внешняя MTP-голова (standalone draft, --spec-draft-model). Путь к файлу-черновику; null/пусто,
+    // если голова не выбрана. Хранится по-модельно: внешняя голова привязана к конкретной модели.
+    public string? ExternalMtpHeadPath { get; set; }
+
     // ТЗ2: режим рассуждений on/off/auto (ранее bool ReasoningChecked).
     public string ReasoningMode { get; set; } = AppDefaults.DefaultReasoningMode;
     // Мостик миграции из старых файлов (bool). После миграции в ReasoningMode — null.

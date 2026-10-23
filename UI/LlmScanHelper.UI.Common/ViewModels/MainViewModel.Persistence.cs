@@ -178,6 +178,7 @@ namespace LlmScanHelper.ViewModels
       ms.DraftP = DraftP;
       ms.DraftK = DraftK;
       ms.DraftV = DraftV;
+      ms.ExternalMtpHeadPath = ExternalMtpHeadPath;
       ms.ReasoningMode = ReasoningMode;
       ms.ReasonBudget = ReasonBudget;
       ms.ReasonBudgetMessage = ReasonBudgetMessage;

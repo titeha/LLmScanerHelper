@@ -93,6 +93,15 @@ namespace LlmScanHelper.ViewModels
     private string _draftV = "q8_0";
     public string DraftV { get => _draftV; set { if (Set(ref _draftV, value)) SaveSoon(); } }
 
+    // Внешняя MTP-голова (standalone draft, --spec-draft-model). Путь к выбранному файлу-черновику;
+    // null — голова не выбрана. Выбор из списка кандидатов (шаг 4), фиксация в настройках по-модельно.
+    private string? _externalMtpHeadPath;
+    public string? ExternalMtpHeadPath
+    {
+      get => _externalMtpHeadPath;
+      set { if (Set(ref _externalMtpHeadPath, value)) SaveSoon(); }
+    }
+
     private bool _reasoningAvailable;
     public bool ReasoningAvailable { get => _reasoningAvailable; private set => Set(ref _reasoningAvailable, value); }
 

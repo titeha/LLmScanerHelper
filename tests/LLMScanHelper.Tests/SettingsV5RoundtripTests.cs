@@ -151,6 +151,58 @@ public class SettingsV5RoundtripTests
   }
 
   [Fact]
+  public void ModelExternalMtpHead_RoundTrip()
+  {
+    string tmp = TempFile();
+    try
+    {
+      var s = new AppSettings
+      {
+        SettingsVersion = "5.0",
+        PerModel = new()
+        {
+          ["W:\\Models\\a.gguf"] = new ModelSettings
+          {
+            ExternalMtpHeadPath = "W:\\Models\\head-mtp.gguf",
+          }
+        }
+      };
+      var store = new SettingsStore(tmp);
+      store.Save(s);
+
+      var loaded = new SettingsStore(tmp);
+      loaded.Load();
+
+      var ms = loaded.Settings.PerModel["W:\\Models\\a.gguf"];
+      Assert.Equal("W:\\Models\\head-mtp.gguf", ms.ExternalMtpHeadPath);
+    }
+    finally { if (File.Exists(tmp)) File.Delete(tmp); }
+  }
+
+  [Fact]
+  public void ModelExternalMtpHead_Default_Empty_Not_Emitted()
+  {
+    string tmp = TempFile();
+    try
+    {
+      var s = new AppSettings
+      {
+        SettingsVersion = "5.0",
+        PerModel = new()
+        {
+          ["W:\\Models\\a.gguf"] = new ModelSettings { },
+        }
+      };
+      var store = new SettingsStore(tmp);
+      store.Save(s);
+
+      string file = File.ReadAllText(tmp);
+      Assert.DoesNotContain("ExternalMtpHeadPath", file);
+    }
+    finally { if (File.Exists(tmp)) File.Delete(tmp); }
+  }
+
+  [Fact]
   public void ModelReasoningPreserve_Default_Not_Emitted()
   {
     string tmp = TempFile();

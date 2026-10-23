@@ -151,6 +151,7 @@ namespace LlmScanHelper.ViewModels
         ReasoningEffort = "";
         MtpAvailable = false;
         MtpChecked = false;
+        ExternalMtpHeadPath = null;
         ReasoningAvailable = false;
         ReasoningMode = AppDefaults.DefaultReasoningMode;
         _suppressReasonMsgEdit = true;
@@ -236,6 +237,10 @@ namespace LlmScanHelper.ViewModels
           DraftV = ms.DraftV;
         else
           DraftV = "q8_0";
+
+        ExternalMtpHeadPath = string.IsNullOrWhiteSpace(ms.ExternalMtpHeadPath)
+          ? null
+          : ms.ExternalMtpHeadPath!.Trim();
 
         // Совместимо с HasReasoning, но читаем из ReasoningCapabilities (S9).
         ReasoningAvailable = g.Reasoning.SupportsReasoning.State == CapabilityState.Yes;
