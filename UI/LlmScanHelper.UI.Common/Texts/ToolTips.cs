@@ -225,6 +225,13 @@ namespace LlmScanHelper.Texts
       "Дефолты llama.cpp: draft max=3, draft min=0; min не больше max.\n" +
       "На пограничной по VRAM модели сначала добейся стабильной работы БЕЗ MTP.";
 
+    public const string ExternalMtpHead =
+      "Внешняя MTP-голова (standalone draft): отдельный файл-черновик, подключается через\n" +
+      "--spec-type draft-simple --spec-draft-model <файл>. Нужен для моделей без встроенной\n" +
+      "MTP-блока (например Qwen3.8-Flash-Next): черновик — самостоятельный GGUF рядом с моделью.\n" +
+      "Приоритет у выбранной внешней головы; если голова не выбрана — используется встроенная MTP\n" +
+      "(--spec-type draft-mtp). Путь берётся из файла рядом с моделью в той же папке.";
+
     public const string DraftMax =
       "--spec-draft-n-max: максимум черновых токенов за шаг MTP (дефолт 3).";
 

@@ -416,8 +416,19 @@
                   </StackPanel>
 
                   <!-- Возможность — свой раскрываемый контейнер; в модели отсутствует — не показывается. -->
-                  <Expander Header="MTP (draft-mtp)" IsExpanded="True" Margin="0,6,0,0">
+                  <Expander Header="MTP (draft-mtp)" IsExpanded="True" Margin="0,6,0,0" IsVisible="{Binding IsMtpSectionVisible}">
                     <StackPanel Margin="0,3,0,0">
+                      <!-- Внешняя MTP-голова: видна, только если у модели есть кандидат. -->
+                      <StackPanel Orientation="Horizontal" IsVisible="{Binding HasExternalMtpHead}">
+                        <TextBlock Text="внешняя голова:"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,6,0" />
+                        <ComboBox Width="420"
+                                  ItemsSource="{Binding ExternalMtpHeadCandidates}"
+                                  SelectedItem="{Binding ExternalMtpHeadPath}"
+                                  IsEnabled="{Binding IsMtpControlsEnabled}"
+                                  ToolTip.Tip="{x:Static t:ToolTips.ExternalMtpHead}" />
+                      </StackPanel>
                       <StackPanel Orientation="Horizontal">
                         <CheckBox Content="включить"
                                   IsChecked="{Binding MtpChecked}"

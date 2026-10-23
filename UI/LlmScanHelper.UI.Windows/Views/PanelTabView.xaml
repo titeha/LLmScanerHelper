@@ -523,8 +523,20 @@
                   <Expander Header="MTP (draft-mtp)"
                             IsExpanded="True"
                             Margin="0,6,0,0"
-                            Visibility="{Binding MtpAvailable, Converter={StaticResource BoolToVis}}">
+                            Visibility="{Binding IsMtpSectionVisible, Converter={StaticResource BoolToVis}}">
                     <StackPanel>
+                      <!-- Внешняя MTP-голова: видна, только если у модели есть кандидат. Путь — полный. -->
+                      <StackPanel Style="{StaticResource Row}">
+                        <TextBlock Text="внешняя голова:"
+                                   Style="{StaticResource Lbl}"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,6,0" />
+                        <ComboBox Width="420"
+                                  ItemsSource="{Binding ExternalMtpHeadCandidates}"
+                                  SelectedItem="{Binding ExternalMtpHeadPath}"
+                                  IsEnabled="{Binding IsMtpControlsEnabled}"
+                                  ToolTip="{x:Static t:ToolTips.ExternalMtpHead}" />
+                      </StackPanel>
                       <StackPanel Style="{StaticResource Row}">
                         <CheckBox Content="включить"
                                   IsChecked="{Binding MtpChecked}"
