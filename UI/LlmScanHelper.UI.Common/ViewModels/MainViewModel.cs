@@ -202,10 +202,29 @@ namespace LlmScanHelper.ViewModels
       {
         if (Set(ref _contextMode, value))
         {
-          UpdateContextPoolLabel();   // вычисляемый пул пересчитывается при смене режима
+          UpdateContextPoolLabel();                 // вычисляемый пул пересчитывается при смене режима
+          // B2: блокировка персот-контролов и подпись режима зависят от режима — оповестим UI.
+          OnPropertyChanged(nameof(IsPerSlotLimitMode));
+          OnPropertyChanged(nameof(PerSlotModeHint));
           SaveSoon();
         }
       }
+    }
+
+    /// <summary>Персот-контролы («лимит на slot») активны только в режиме лимита на слот.
+    /// Используется в UI для IsEnabled TextBox и Slider (B2, приёмка §1). Свойство вычисляемое.</summary>
+    public bool IsPerSlotLimitMode => _contextMode == ContextMode.PerSlotLimit;
+
+    /// <summary>Подпись режима рядом с «лимит на слот», когда контролы заблокированы (B2, приёмка §2).
+    /// В PerSlotLimit — пусто (контролы активны). Текст — в task.md §1.3.</summary>
+    public string PerSlotModeHint
+    {
+      get => _contextMode switch
+      {
+        ContextMode.TotalPool => "лимит на слот не используется",
+        ContextMode.ModelDefault => "-c и лимит не передаются",
+        _ => "",
+      };
     }
 
     /// <summary>Лимит контекста на один слот (--kv-unified-per-slot). 0 = не задавать.</summary>
@@ -284,8 +303,13 @@ namespace LlmScanHelper.ViewModels
     private void UpdateContextPoolLabel()
     {
       int? perSlot = _perSlotContextLimit > 0 ? (int?)_perSlotContextLimit : null;
-      if (_contextMode == ContextMode.PerSlotLimit && _slots > 0 && perSlot is { } l)
-        ComputedTotalContextText = $"{_slots} × {l} = {(long)_slots * l}";   // «2 × 32768 = 65536»
+      if (_contextMode == ContextMode.PerSlotLimit && perSlot is { } l)
+      {
+        if (_slots > 0)
+          ComputedTotalContextText = $"{_slots} × {l} = {(long)_slots * l}";   // «2 × 32768 = 65536»
+        else
+          ComputedTotalContextText = $"4 × {l}";   // auto-слоты: сервер считает 4 × N
+      }
       else
         ComputedTotalContextText = "";
     }
