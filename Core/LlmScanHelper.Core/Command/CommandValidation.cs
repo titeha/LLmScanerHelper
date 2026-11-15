@@ -21,7 +21,7 @@ public sealed record ValidationMessage(ValidationSeverity Severity, string RuleI
 /// <summary>
 /// Валидация комбинаций параметров llama-server (S03). Чистая функция: без UI, без I/O,
 /// без форматирования «для экрана». 17 правил (§4.2 ТЗ), каждое со стабильным идентификатором
-/// и обоснованием в help/исходнике b49650adb (таблица — в отчёте S03). Порядок выдачи
+/// и обоснованием в help/исходнике cd959bae9 (таблица — в отчёте S03). Порядок выдачи
 /// детерминирован (фиксированный порядок проверки). Правила не запрещают то, что сервер
 /// реально допускает: «запрет» (Error) только там, где сервер падает/отклоняет.
 /// </summary>
@@ -156,7 +156,7 @@ public static class CommandValidation
     }
   }
 
-  /// <summary>Эффективная ёмкость пула на слот (server-context.cpp / llama-context.cpp:378-394):
+  /// <summary>Эффективная ёмкость пула на слот (server-context.cpp / src/llama-context.cpp:425-438):
   /// unified ON → весь пул; unified OFF → пул/слоты. Если состояние неоднозначно → null
   /// (не кричим — без ложных срабатываний).</summary>
   private static long? EffectivePerSlotCapacity(ContextConfig ctx, long totalCtx)
@@ -278,7 +278,7 @@ public static class CommandValidation
   }
 
   /// <summary>KvUnifiedOffWithManySlots: unified KV выключен при >1 слоте (пул делится на слоты,
-  /// llama-context.cpp:378-394). Info — пояснение, не ошибка.</summary>
+  /// src/llama-context.cpp:425-438). Info — пояснение, не ошибка.</summary>
   private static void RuleKvUnifiedOff(LlamaServerParams p, GgufInfo? g, ContextConfig ctx, List<ValidationMessage> out_)
   {
     if (ctx.UnifiedKv == TriStateFlag.Off && ctx.Slots is { } slots && slots > 1)

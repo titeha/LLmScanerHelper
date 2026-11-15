@@ -57,9 +57,9 @@ public static class CommandWarnings
     if (cc.Mode == ContextMode.PerSlotLimit)
     {
       if (cc.ComputedTotalContext is { } computed)
-        w.Add($"Контекст задан лимитом на слот: пул вычисляется как {cc.Slots} × {cc.PerSlotContextLimit} = {computed} токенов. Это COMPUTED-значение (server.cpp:167), а не отдельная настройка — увеличить пул можно ростом лимита на слот или явным -c.");
+        w.Add($"Контекст задан лимитом на слот: пул вычисляется как {cc.Slots} × {cc.PerSlotContextLimit} = {computed} токенов. Это COMPUTED-значение (tools/server/server.cpp:136-143), а не отдельная настройка — увеличить пул можно ростом лимита на слот или явным -c.");
       if (cc.TotalContext is { } explicitCtx)
-        w.Add($"Заданы и -c {explicitCtx}, и лимит на слот {cc.PerSlotContextLimit}. При явном -c сервер не рассчитывает пул автоматически: фактический пул = -c, а --kv-unified-per-slot только режет каждый слот под него (server-context.cpp:4026). Управляйте пулом через -c.");
+        w.Add($"Заданы и -c {explicitCtx}, и лимит на слот {cc.PerSlotContextLimit}. При явном -c сервер не рассчитывает пул автоматически: фактический пул = -c, а --kv-unified-per-slot только режет каждый слот под него (tools/server/server-context.cpp:5066-5073). Управляйте пулом через -c.");
     }
 
     if (cc.CacheRam is 0 && cc.CacheIdleSlots == TriStateFlag.On)

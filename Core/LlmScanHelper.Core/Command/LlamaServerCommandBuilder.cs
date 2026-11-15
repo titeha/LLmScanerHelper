@@ -103,7 +103,7 @@ public static class LlamaServerCommandBuilder
     // -c в том же месте, что и раньше — чтобы baseline-строка не менялась.
     // Решение F1: -c задаётся во всех режимах, кроме «по умолчанию модели».
     //   TotalPool → явный TotalContext.
-    //   PerSlotLimit → вычисляемый пул slots*per-slot (server.cpp:167), если TotalContext
+    //   PerSlotLimit → вычисляемый пул slots*per-slot (tools/server/server.cpp:136-143), если TotalContext
     //     явно не задан — тогда -c и --kv-unified-per-slot согласованы (пул = slots*per-slot).
     //   ModelDefault → -c не эмитируется (контекст из модели).
     int? ctxSize = cc.TotalContext
@@ -123,7 +123,7 @@ public static class LlamaServerCommandBuilder
 
     // ── Unified KV (tri-state) — единый буфер на все последовательности ──
     AppendTri(sb, cc.UnifiedKv, ServerFlags.KvUnified, ServerFlags.NoKvUnified);
-    // ── Лимит контекста на слот (server.cpp:167, server-context.cpp:4026) ──
+    // ── Лимит контекста на слот (tools/server/server.cpp:136-143, tools/server/server-context.cpp:5066-5073) ──
     if (cc.PerSlotContextLimit is { } perSlot && perSlot > 0)
       sb.Append(" ").Append(ServerFlags.KvUnifiedPerSlot).Append(' ').Append(perSlot);
     // ── Кэш / idle slots / offload KV ──
@@ -212,7 +212,7 @@ public static class LlamaServerCommandBuilder
       // Бюджет и сообщение — при on и auto (не off).
       if (p.ReasoningMode != "off")
       {
-        // Семантика --reasoning-budget по help b49650adb: -1 = unrestricted (дефолт),
+        // Семантика --reasoning-budget по help cd959bae9: -1 = unrestricted (дефолт),
         // 0 = немедленный конец, N>0 = бюджет в токенах. Ниже — ПОЛИТИКА ПРИЛОЖЕНИЯ, а не
         // семантика сервера: при явном режиме «on» и 0 подставляем минимальный бюджет.
         int budget = p.ReasonBudget;
