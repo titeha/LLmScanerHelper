@@ -6,6 +6,7 @@
              xmlns:views="clr-namespace:LlmScanHelper.Views"
              xmlns:local="clr-namespace:LlmScanHelper;assembly=LLMScanHelper"
              xmlns:converters="clr-namespace:Avalonia.Controls.Converters;assembly=Avalonia.Controls"
+             xmlns:dc="clr-namespace:Avalonia.Data.Converters;assembly=Avalonia.Base"
              x:Class="LlmScanHelper.Views.PanelTabView">
 
   <UserControl.Resources>
@@ -133,9 +134,10 @@
                     <TextBox Width="90"
                              Text="{Binding PerSlotContextLimit}"
                              VerticalContentAlignment="Center"
-                             IsEnabled="{Binding ElementName=CtxMode, Path=SelectedValue, Converter={StaticResource CtxCvt}, ConverterParameter={x:Static lsc:ContextMode.PerSlotLimit}}"
+                             IsEnabled="{Binding IsPerSlotLimitMode}"
                              ToolTip.Tip="{x:Static t:ToolTips.PerSlotContextLimit}" />
                     <Slider Width="280"
+                            IsEnabled="{Binding IsPerSlotLimitMode}"
                             Margin="8,0,0,0"
                             Minimum="1024"
                             Maximum="{Binding MaxContext}"
@@ -143,6 +145,12 @@
                             ToolTip.Tip="{x:Static t:ToolTips.PerSlotContextLimit}" />
                     <TextBlock Text="токенов"
                                Foreground="#666666"
+                               Margin="0,4,0,0"
+                               VerticalAlignment="Center" />
+                    <!-- B2: подпись режима, когда «лимит на слот» заблокирован; в PerSlotLimit — скрыто. -->
+                    <TextBlock Text="{Binding PerSlotModeHint}"
+                               Foreground="#666666"
+                               IsVisible="{Binding IsPerSlotLimitMode, Converter={x:Static dc:BoolConverters.Not}}"
                                Margin="0,4,0,0"
                                VerticalAlignment="Center" />
                   </StackPanel>
