@@ -37,13 +37,13 @@
 
       <!-- Add/Edit panel -->
       <StackPanel Grid.Row="1" Margin="0,8,0,0">
-        <StackPanel Orientation="Horizontal" IsVisible="{Binding IsAddMode}">
+        <StackPanel Orientation="Horizontal">
           <TextBox Text="{Binding EditText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="360" Margin="0,0,6,0" />
           <Button Content="Сохранить" Command="{Binding SaveCommand}" Padding="8,4" />
           <Button Content="Отмена" Command="{Binding CancelCommand}" Padding="8,4" Margin="6,0,0,0" />
         </StackPanel>
         <TextBlock Text="Введите новое сообщение и нажмите «Сохранить»."
-                   FontSize="12" Foreground="DimGray" IsVisible="{Binding IsAddMode}" Margin="0,4,0,0" />
+                   FontSize="12" Foreground="DimGray" Margin="0,4,0,0" />
       </StackPanel>
     </Grid>
 
