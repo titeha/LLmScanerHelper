@@ -273,7 +273,7 @@ public class CommandValidationTests
     Assert.False(Has(Validate(p, Gguf()), CommandValidation.CacheIdleSlotsWithoutRam));
   }
 
-  // ==================== 8. FitWithSplitModeTensor (Error) =============================
+  // ==================== 8. FitWithSplitModeTensor (Warning) ===========================
 
   [Fact]
   public void FitWithSplitModeTensor_AutoAndTensor_FiresWarning()
