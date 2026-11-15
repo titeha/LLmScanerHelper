@@ -1,4 +1,7 @@
 using System.Collections.ObjectModel;
+using System.IO;
+using System.Linq;
+using LlmScanHelper.Models.Settings;
 using LlmScanHelper.ViewModels;
 using Xunit;
 
@@ -9,11 +12,16 @@ namespace LlmScanHelper.Tests;
 /// Тесты вызывают публичные команды VM (SaveCommand / CancelCommand / DeleteCommand),
 /// а не приватные методы — иначе это тест «на тест».
 ///
-/// Заметка по изоляции: ReasonBudgetMessages родителя инициализируется из глобального
-/// settings.json в конструкторе MainViewModel (через _store.Load()), поэтому сидить
-/// родителя нельзя. Вместо этого сидится рабочая копия VM (публичное Messages), а
-/// SaveCommand перезаписывает родителя этой копией. Ассерции — по содержимому (delta),
-/// а не по абсолютному значению родителя.
+/// Изоляция (важно для соседних тестов):
+/// - ReasonBudgetMessages родителя инициализируется из глобального settings.json в
+///   конструкторе MainViewModel (через _store.Load()), поэтому сидить родителя нельзя;
+///   сидится рабочая копия VM (публичное Messages), а SaveCommand перезаписывает
+///   родителя этой копией.
+/// - SaveCommand -> SaveNow -> _store.Save() иначе писало бы в shared settings.json
+///   директории сборки и ломало другие тесты (см. RegressionReasonBudgetMessages).
+///   Поэтому через internal-хук UseSettingsStoreForTest подставляется SettingsStore с
+///   temp-файлом: персист идёт в изолированный файл, а в-память parent остаётся
+///   источником истины для ассерций. Хук доступен тестам (см. ViewmodelWiringTests).
 /// </summary>
 public class ReasonBudgetEditorTests
 {
@@ -21,6 +29,11 @@ public class ReasonBudgetEditorTests
   {
     var parent = TestVm.New();
     var vm = new ReasonBudgetMessagesEditorViewModel(parent);
+
+    // Изолируем персист: _store -> SettingsStore(temp-файл) через internal-хук.
+    var tempPath = Path.Combine(Path.GetTempPath(), "rtb_" + Guid.NewGuid().ToString("N") + ".json");
+    parent.UseSettingsStoreForTest(new SettingsStore(tempPath));
+
     // Сидим рабочую копию VM (публичное Messages); _originalList дальше не читается.
     vm.Messages.Clear();
     foreach (var m in seed) vm.Messages.Add(m);

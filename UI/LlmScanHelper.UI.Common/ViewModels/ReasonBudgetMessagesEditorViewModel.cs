@@ -51,15 +51,11 @@ public sealed class ReasonBudgetMessagesEditorViewModel : ObservableObject
     set
     {
       if (Set(ref _isEditMode, value))
-      {
         OnPropertyChanged(nameof(IsAddMode));
-        OnPropertyChanged(nameof(ShowEditControls));
-      }
     }
   }
 
   public bool IsAddMode => !IsEditMode;
-  public bool ShowEditControls => HasSelectedMessage && !IsEditMode;
 
   /// <summary>
   /// Запрос на закрытие окна, поднимается CancelCommand. A2 подписывает этот
@@ -144,11 +140,6 @@ public sealed class ReasonBudgetMessagesEditorViewModel : ObservableObject
     // Отмена: копия не влияет на родителя (данные без изменений). Поднимаем запрос
     // на закрытие окна; подписку на CloseRequested вешает code-behind (A2).
     CloseRequested?.Invoke(this, EventArgs.Empty);
-  }
-
-  public void UpdateEditText(string value)
-  {
-    EditText = value;
   }
 
   public void CommitEditText()
