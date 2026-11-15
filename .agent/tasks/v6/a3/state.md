@@ -4,10 +4,13 @@
 
 | Подшаг | Commit | Проверка | Результат |
 |---|---|---|---|
-| s1 | — | grep правило, читать fit.cpp, тесты, baseline | в работе |
+| s1 | ff2ed3b | grep правило, читать fit.cpp, тесты, baseline | rule в CommandValidation.cs; fit.cpp:264-265 throw, 975-976 catch→LOG_WRN; baseline CommandValidationTests 77/0 |
+| s2 | 14aab39 | dotnet build -c Debug | 0 ошибок, 0 предупреждений |
+| s3 | ce5bbe0 | dotnet test CommandValidationTests | 77 пройдено, 0 упало |
+| s4 | ce5bbe0 | полный build + полный test | build 0/0, test 625/0 |
 
-- Полный build: —
-- Полный test: <N пройдено, M упало>
+- Полный build: 0 ошибок, 0 предупреждений (s4)
+- Полный test: 625 пройдено, 0 упало (s4)
 - Отклонения от task.md: <нет>
 - Изменения контракта тестов: <да — см. обоснование ниже>
 
