@@ -60,6 +60,12 @@ public sealed class ReasonBudgetMessagesEditorViewModel : ObservableObject
   public bool IsAddMode => !IsEditMode;
   public bool ShowEditControls => HasSelectedMessage && !IsEditMode;
 
+  /// <summary>
+  /// Запрос на закрытие окна, поднимается CancelCommand. A2 подписывает этот
+  /// обработчик в code-behind окна (window.Close()). Данные при отмене не меняются.
+  /// </summary>
+  public event EventHandler? CloseRequested;
+
   // Команды
   public ICommand AddCommand { get; }
   public ICommand EditCommand { get; }
