@@ -294,7 +294,10 @@ namespace LlmScanHelper.ViewModels
     private ContextConfig BuildContextConfig()
     {
       int? totalCtx = _contextMode == ContextMode.TotalPool ? (int?)_context : null;  // -c только в TotalPool
-      int? perSlot = _perSlotContextLimit > 0 ? (int?)_perSlotContextLimit : null;
+      // B1: лимит на слот эмитится только в PerSlotLimit; в других режимах — не передаём в команду,
+      // но само свойство _perSlotContextLimit не обнуляем (переключение режима восстанавливает ввод).
+      int? perSlot = _contextMode == ContextMode.PerSlotLimit && _perSlotContextLimit > 0
+        ? (int?)_perSlotContextLimit : null;
       int? cacheRam = _cacheRam > 0 ? (int?)_cacheRam : null;
       int? ctxCk = _ctxCheckpoints > 0 ? (int?)_ctxCheckpoints : null;
       int? ckStep = _checkpointMinStep > 0 ? (int?)_checkpointMinStep : null;

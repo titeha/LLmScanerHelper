@@ -101,13 +101,13 @@ public static class LlamaServerCommandBuilder
     ContextConfig cc = p.ContextConfig ?? ContextConfig.FromLegacy(p.Slots, p.Context);
 
     // -c в том же месте, что и раньше — чтобы baseline-строка не менялась.
-    // Решение F1: -c задаётся во всех режимах, кроме «по умолчанию модели».
-    //   TotalPool → явный TotalContext.
-    //   PerSlotLimit → вычисляемый пул slots*per-slot (tools/server/server.cpp:136-143), если TotalContext
-    //     явно не задан — тогда -c и --kv-unified-per-slot согласованы (пул = slots*per-slot).
+    // Политика B1 (решение Q1): -c эмитируется только при явном TotalContext.
+    //   TotalPool → явный TotalContext (из UI).
+    //   PerSlotLimit → -c НЕ эмитируется: сервер сам считает общий пул n_parallel × per-slot
+    //     (tools/server/server.cpp:136-143); явный -c отключает авто-размерение и даёт oversize
+    //     пула в slots раз. ComputedTotalContext здесь больше не участвует.
     //   ModelDefault → -c не эмитируется (контекст из модели).
-    int? ctxSize = cc.TotalContext
-      ?? (cc.Mode == ContextMode.PerSlotLimit ? (int?)cc.ComputedTotalContext : null);
+    int? ctxSize = cc.TotalContext;
     if (cc.Mode != ContextMode.ModelDefault && ctxSize is { } totalCtx)
       sb.Append(" ").Append(ServerFlags.CtxSizeShort).Append(' ').Append(totalCtx);
 
@@ -124,7 +124,10 @@ public static class LlamaServerCommandBuilder
     // ── Unified KV (tri-state) — единый буфер на все последовательности ──
     AppendTri(sb, cc.UnifiedKv, ServerFlags.KvUnified, ServerFlags.NoKvUnified);
     // ── Лимит контекста на слот (tools/server/server.cpp:136-143, tools/server/server-context.cpp:5066-5073) ──
-    if (cc.PerSlotContextLimit is { } perSlot && perSlot > 0)
+    // B1: эмитится только в PerSlotLimit; в TotalPool/ModelDefault — не передаём (лимит не
+    // применяется, иначе n_ctx_slot режется до него). Контроль по режиму — в билдере, чтобы запрет
+    // работал на любом пути (не только через VM).
+    if (cc.Mode == ContextMode.PerSlotLimit && cc.PerSlotContextLimit is { } perSlot && perSlot > 0)
       sb.Append(" ").Append(ServerFlags.KvUnifiedPerSlot).Append(' ').Append(perSlot);
     // ── Кэш / idle slots / offload KV ──
     AppendValue(sb, cc.CacheRam, ServerFlags.CacheRam);
