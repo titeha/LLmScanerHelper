@@ -152,23 +152,12 @@
                                Style="{StaticResource Lbl}"
                                MinWidth="150" />
                     <TextBox Width="90"
+                             IsEnabled="{Binding IsPerSlotLimitMode}"
                              Text="{Binding PerSlotContextLimit, UpdateSourceTrigger=LostFocus}"
                              VerticalContentAlignment="Center"
-                             ctrl:TextBoxHelpers.CommitOnEnter="True">
-                      <TextBox.Style>
-                        <Style TargetType="TextBox">
-                          <Setter Property="IsEnabled" Value="False" />
-                          <Style.Triggers>
-                            <!-- «Лимит на слот» — второй элемент режима (SelectedIndex 1). -->
-                            <DataTrigger Binding="{Binding ElementName=CtxMode, Path=SelectedIndex}"
-                                         Value="1">
-                              <Setter Property="IsEnabled" Value="True" />
-                            </DataTrigger>
-                          </Style.Triggers>
-                        </Style>
-                      </TextBox.Style>
-                    </TextBox>
+                             ctrl:TextBoxHelpers.CommitOnEnter="True" />
                     <Slider Width="200"
+                            IsEnabled="{Binding IsPerSlotLimitMode}"
                             Margin="8,0,0,0"
                             Minimum="1024"
                             Maximum="{Binding MaxContext}"
@@ -181,6 +170,21 @@
                                Style="{StaticResource HintText}"
                                Margin="8,0,0,0"
                                VerticalAlignment="Center" />
+                    <!-- B2: подпись режима, когда «лимит на слот» заблокирован; в PerSlotLimit — скрыто. -->
+                    <TextBlock Text="{Binding PerSlotModeHint}">
+                      <TextBlock.Style>
+                        <Style TargetType="TextBlock" BasedOn="{StaticResource HintText}">
+                          <Setter Property="Visibility" Value="Visible" />
+                          <Style.Triggers>
+                            <!-- В PerSlotLimit контролы активны — подсказка не нужна. -->
+                            <DataTrigger Binding="{Binding ElementName=CtxMode, Path=SelectedIndex}"
+                                         Value="1">
+                              <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                          </Style.Triggers>
+                        </Style>
+                      </TextBlock.Style>
+                    </TextBlock>
                   </StackPanel>
                   <!-- Вычисляемый общий пул: только в режиме лимита на слот, только чтение. -->
                   <StackPanel Style="{StaticResource Row}">
