@@ -1,3 +1,4 @@
+using System;
 using System.Collections.ObjectModel;
 using System.Windows.Input;
 using MvvmUtilites;
@@ -124,6 +125,10 @@ public sealed class ReasonBudgetMessagesEditorViewModel : ObservableObject
 
   private void OnSave()
   {
+    // Закоммитить текст из поля ввода в рабочую копию перед записью в родителя:
+    // edit-режим → заменить выбранное сообщение, add-режим → добавить новое.
+    CommitEditText();
+
     // Применяем изменения из копии в родительский ViewModel
     _parentVm.ReasonBudgetMessages.Clear();
     foreach (var msg in Messages)
@@ -136,9 +141,9 @@ public sealed class ReasonBudgetMessagesEditorViewModel : ObservableObject
   private void OnCancel()
   {
     IsEditMode = false;
-    // Отмена: копия уже не влияет на оригинал (она копия)
-    // Но нужно вернутьSelectedMessage в исходное состояние
-    // (в данном случае просто обнуляем, так как отмена — это выход без изменений)
+    // Отмена: копия не влияет на родителя (данные без изменений). Поднимаем запрос
+    // на закрытие окна; подписку на CloseRequested вешает code-behind (A2).
+    CloseRequested?.Invoke(this, EventArgs.Empty);
   }
 
   public void UpdateEditText(string value)
