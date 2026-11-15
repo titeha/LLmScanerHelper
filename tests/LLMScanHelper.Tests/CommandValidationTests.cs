@@ -57,7 +57,7 @@ public class CommandValidationTests
   [InlineData(CommandValidation.PerSlotCapIneffective, ValidationSeverity.Warning)]
   [InlineData(CommandValidation.TotalCtxExceedsModelCtx, ValidationSeverity.Warning)]
   [InlineData(CommandValidation.CacheIdleSlotsWithoutRam, ValidationSeverity.Warning)]
-  [InlineData(CommandValidation.FitWithSplitModeTensor, ValidationSeverity.Error)]
+  [InlineData(CommandValidation.FitWithSplitModeTensor, ValidationSeverity.Warning)]
   [InlineData(CommandValidation.KvTypeNotAllowed, ValidationSeverity.Error)]
   [InlineData(CommandValidation.MtpWithoutMtp, ValidationSeverity.Warning)]
   [InlineData(CommandValidation.ExternalMtpHeadWithoutMtp, ValidationSeverity.Warning)]
@@ -276,14 +276,14 @@ public class CommandValidationTests
   // ==================== 8. FitWithSplitModeTensor (Error) =============================
 
   [Fact]
-  public void FitWithSplitModeTensor_AutoAndTensor_FiresError()
+  public void FitWithSplitModeTensor_AutoAndTensor_FiresWarning()
   {
     var p = new LlamaServerParams { ModeIndex = 0, SplitMode = "tensor" };
     var m = Find(Validate(p, Gguf()), CommandValidation.FitWithSplitModeTensor);
 
     Assert.NotNull(m);
-    // Server упадёт (fit.cpp throw SPLIT_MODE_TENSOR) → именно Error.
-    Assert.Equal(ValidationSeverity.Error, m!.Severity);
+    // Server НЕ падает: fit.cpp молча отключает --fit (throw перехвачен в LOG_WRN) → Warning.
+    Assert.Equal(ValidationSeverity.Warning, m!.Severity);
   }
 
   [Fact]
