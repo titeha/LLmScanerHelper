@@ -72,7 +72,7 @@ public static class CommandValidation
       [PerSlotCapIneffective] = (ValidationSeverity.Warning, "-c и лимит на слот, но лимит > ёмкости пула на слот (каппинг не действует)"),
       [TotalCtxExceedsModelCtx] = (ValidationSeverity.Warning, "-c > обучающий контекст модели (сервер каппит)"),
       [CacheIdleSlotsWithoutRam] = (ValidationSeverity.Warning, "--cache-idle-slots при --cache-ram 0"),
-      [FitWithSplitModeTensor] = (ValidationSeverity.Error, "AUTO (--fit on) + split-mode tensor (сервер упадёт)"),
+      [FitWithSplitModeTensor] = (ValidationSeverity.Warning, "AUTO (--fit on) + split-mode tensor (сервер отключает --fit, не падает)"),
       [KvTypeNotAllowed] = (ValidationSeverity.Error, "тип KV вне 9 допустимых значений"),
       [MtpWithoutMtp] = (ValidationSeverity.Warning, "MTP включён, но в модели нет MTP/nextn-тензоров"),
       [ExternalMtpHeadWithoutMtp] = (ValidationSeverity.Warning, "внешняя MTP-голова выбрана, но MTP выключен"),
@@ -190,13 +190,14 @@ public static class CommandValidation
         "--cache-idle-slots запрашивается, но --cache-ram 0 отключает RAM-кэш. Серверу не во что сохранять слоты («requires cache-ram») — либо поднимите -cram, либо уберите -c 0.", "--cache-idle-slots"));
   }
 
-  /// <summary>FitWithSplitModeTensor: AUTO (--fit on) + split-mode tensor. Server упадёт
-  /// (fit.cpp:183-185 throw). MANUAL+tensor не проверяется (там --fit off — безопасно).</summary>
+  /// <summary>FitWithSplitModeTensor: AUTO (--fit on) + split-mode tensor. Server НЕ падает
+  /// — llama_params_fit молча отключён (fit.cpp:264-265 throw, 975-976 catch→LOG_WRN).
+  /// MANUAL+tensor не проверяется (там ModeIndex!=0 → --fit off — безопасно).</summary>
   private static void RuleFitSplitMode(LlamaServerParams p, GgufInfo? g, ContextConfig ctx, List<ValidationMessage> out_)
   {
     if (p.ModeIndex == 0 && string.Equals(p.SplitMode, "tensor", StringComparison.OrdinalIgnoreCase))
-      out_.Add(new(ValidationSeverity.Error, FitWithSplitModeTensor,
-        "AUTO (--fit on) + split-mode tensor: сервер упадёт — llama_params_fit не реализован для SPLIT_MODE_TENSOR. Переключись на MANUAL или выбери иной split-mode (layer/row/none).", "--split-mode"));
+      out_.Add(new(ValidationSeverity.Warning, FitWithSplitModeTensor,
+        "AUTO (--fit on) + split-mode tensor: сервер не упадёт — llama_params_fit молча отключён (exception перехвачен в warning, fit.cpp:264-265, 975-976). Авто-подбор -ngl/контекста отключён; в логе: failed to fit params to free device memory: llama_params_fit is not implemented for SPLIT_MODE_TENSOR, abort. Переключись на MANUAL или выбери иной split-mode (layer/row/none).", "--split-mode"));
   }
 
   /// <summary>KvTypeNotAllowed: тип KV вне 9 допустимых (arg.cpp:304-314; server бросает).
