@@ -13,5 +13,8 @@ public partial class ReasonBudgetMessagesEditorWindow : Window
   {
     InitializeComponent();
     DataContext = new ReasonBudgetMessagesEditorViewModel(parentVm);
+    var vm = DataContext as ReasonBudgetMessagesEditorViewModel;
+    // A2: запрос на закрытие (поднимает CancelCommand) → фактическое закрытие окна.
+    vm?.CloseRequested += (_, _) => this.Close();
   }
 }
