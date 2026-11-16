@@ -262,6 +262,15 @@ namespace LlmScanHelper.Models.Settings
         SettingsMigrations.MigrateReasoning(Settings);
         SettingsMigrations.Migrate4To5(Settings);
         SettingsMigrations.MigratePerModel(Settings);
+
+        // Q2 (B4): дешёвое обнуление унаследованного Global.PerSlotContextLimit. В реальном
+        // settings.json Global.PerSlotContextLimit = 1024 (минимум слайдера «лимит на слот» —
+        // утечка), и все 25 per-model профилей унаследовали его (MigratePerModel). В режиме
+        // общего пула лимит на слот не эмитируется (B1), поэтому при загрузке обнуляем его в
+        // Global, если режим не PerSlotLimit. Только в память (не в файл), без bump версии:
+        // файл чистится только при сохранении пользователем. Режим PerSlotLimit — оставить.
+        if (Settings.Global.Mode != ContextMode.PerSlotLimit && Settings.Global.PerSlotContextLimit is { } limit)
+          Settings.Global.PerSlotContextLimit = null;
       }
       catch
       {
