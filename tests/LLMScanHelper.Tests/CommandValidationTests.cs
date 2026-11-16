@@ -41,10 +41,10 @@ public class CommandValidationTests
   // ==================== Каталог: стабильные ID + таблица «код → severity» ==========
 
   [Fact]
-  public void Catalog_ContainsAllEighteenRules()
+  public void Catalog_CountAndContainsAllRules()
   {
-    Assert.Equal(18, CommandValidation.All.Count());
-    Assert.Equal(18, CommandValidation.Catalog.Count);
+    Assert.Equal(19, CommandValidation.All.Count());
+    Assert.Equal(19, CommandValidation.Catalog.Count);
     foreach (string id in CommandValidation.All)
       Assert.True(CommandValidation.Catalog.ContainsKey(id), $"каталог не содержит {id}");
   }
@@ -55,6 +55,7 @@ public class CommandValidationTests
   [InlineData(CommandValidation.PerSlotNonPositive, ValidationSeverity.Error)]
   [InlineData(CommandValidation.PerSlotExceedsModelCtx, ValidationSeverity.Warning)]
   [InlineData(CommandValidation.PerSlotCapIneffective, ValidationSeverity.Warning)]
+  [InlineData(CommandValidation.PerSlotLimitIgnoredByMode, ValidationSeverity.Info)]
   [InlineData(CommandValidation.TotalCtxExceedsModelCtx, ValidationSeverity.Warning)]
   [InlineData(CommandValidation.CacheIdleSlotsWithoutRam, ValidationSeverity.Warning)]
   [InlineData(CommandValidation.FitWithSplitModeTensor, ValidationSeverity.Warning)]
@@ -201,6 +202,83 @@ public class CommandValidationTests
       },
     };
     Assert.False(Has(Validate(p, Gguf()), CommandValidation.PerSlotCapIneffective));
+  }
+
+  // ==================== 6. PerSlotLimitIgnoredByMode (Info) =======================
+
+  // (a) TotalPool + лимит на слот → правило Info, текст с N и именем режима.
+  [Fact]
+  public void PerSlotLimitIgnoredByMode_TotalPoolWithLimit_FiresInfo()
+  {
+    var p = new LlamaServerParams
+    {
+      ContextConfig = new ContextConfig
+      {
+        Slots = 1, Mode = ContextMode.TotalPool, PerSlotContextLimit = 1024,
+      },
+    };
+    var m = Find(Validate(p, Gguf()), CommandValidation.PerSlotLimitIgnoredByMode);
+
+    Assert.NotNull(m);
+    Assert.Equal(ValidationSeverity.Info, m!.Severity);
+    Assert.Contains("1024", m.Text);
+    Assert.Contains("Общий пул", m.Text);
+  }
+
+  // (b) ModelDefault + лимит на слот → то же (лимит не эмитируется и тут).
+  [Fact]
+  public void PerSlotLimitIgnoredByMode_ModelDefaultWithLimit_FiresInfo()
+  {
+    var p = new LlamaServerParams
+    {
+      ContextConfig = new ContextConfig
+      {
+        Slots = 1, Mode = ContextMode.ModelDefault, PerSlotContextLimit = 1024,
+      },
+    };
+    var m = Find(Validate(p, Gguf()), CommandValidation.PerSlotLimitIgnoredByMode);
+
+    Assert.NotNull(m);
+    Assert.Contains("По умолчанию модели", m!.Text);
+  }
+
+  // (c) PerSlotLimit + лимит на слот → правила нет (режим правильно использует лимит).
+  [Fact]
+  public void PerSlotLimitIgnoredByMode_PerSlotLimit_NoFinding()
+  {
+    var p = new LlamaServerParams
+    {
+      ContextConfig = new ContextConfig
+      {
+        Slots = 1, Mode = ContextMode.PerSlotLimit, PerSlotContextLimit = 1024,
+      },
+    };
+    Assert.False(Has(Validate(p, Gguf()), CommandValidation.PerSlotLimitIgnoredByMode));
+  }
+
+  // (d) TotalPool + лимит не задан → правила нет.
+  [Fact]
+  public void PerSlotLimitIgnoredByMode_NoLimit_NoFinding()
+  {
+    var p = new LlamaServerParams
+    {
+      ContextConfig = new ContextConfig { Slots = 1, Mode = ContextMode.TotalPool },
+    };
+    Assert.False(Has(Validate(p, Gguf()), CommandValidation.PerSlotLimitIgnoredByMode));
+  }
+
+  // Граница: лимит = 0 (не >0) → правила нет.
+  [Fact]
+  public void PerSlotLimitIgnoredByMode_ZeroLimit_NoFinding()
+  {
+    var p = new LlamaServerParams
+    {
+      ContextConfig = new ContextConfig
+      {
+        Slots = 1, Mode = ContextMode.TotalPool, PerSlotContextLimit = 0,
+      },
+    };
+    Assert.False(Has(Validate(p, Gguf()), CommandValidation.PerSlotLimitIgnoredByMode));
   }
 
   [Fact]
