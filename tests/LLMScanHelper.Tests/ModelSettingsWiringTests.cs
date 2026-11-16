@@ -126,6 +126,9 @@ public class ModelSettingsWiringTests
       // Задаём значение прямо в поле ModelSettings (reflection). Неофолтное → миграция не перетрёт.
       typeof(ModelSettings).GetProperty(msField)!.SetValue(app.PerModel[ModelPath], value);
 
+      // Сохранить засеянный профиль в файл, затем открыть новый store на том же файле (иначе
+      // засей теряется — Load читал бы пустой файл). Это и есть «read из профиля модели».
+      new SettingsStore(tmp).Save(app);
       var loaded = new SettingsStore(tmp);
       loaded.Load();
 
