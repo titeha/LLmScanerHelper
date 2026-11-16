@@ -33,6 +33,7 @@ public static class CommandValidation
   public const string PerSlotNonPositive = "PerSlotNonPositive";
   public const string PerSlotExceedsModelCtx = "PerSlotExceedsModelCtx";
   public const string PerSlotCapIneffective = "PerSlotCapIneffective";
+  public const string PerSlotLimitIgnoredByMode = "PerSlotLimitIgnoredByMode";
   public const string TotalCtxExceedsModelCtx = "TotalCtxExceedsModelCtx";
   public const string CacheIdleSlotsWithoutRam = "CacheIdleSlotsWithoutRam";
   public const string FitWithSplitModeTensor = "FitWithSplitModeTensor";
@@ -51,7 +52,7 @@ public static class CommandValidation
   public static IReadOnlyCollection<string> All { get; } = new[]
   {
     UbatchGtBatch, SlotsNonPositive, PerSlotNonPositive, PerSlotExceedsModelCtx,
-    PerSlotCapIneffective, TotalCtxExceedsModelCtx, CacheIdleSlotsWithoutRam,
+    PerSlotCapIneffective, PerSlotLimitIgnoredByMode, TotalCtxExceedsModelCtx, CacheIdleSlotsWithoutRam,
     FitWithSplitModeTensor, KvTypeNotAllowed, MtpWithoutMtp, ExternalMtpHeadWithoutMtp,
     ManualSplitWithoutDevices,
     InvalidTensorSplit, ReasoningEffortUnsupported, ReasoningEffortUnknownList,
@@ -70,6 +71,7 @@ public static class CommandValidation
       [PerSlotNonPositive] = (ValidationSeverity.Error, "лимит на слот <= 0 при заданном"),
       [PerSlotExceedsModelCtx] = (ValidationSeverity.Warning, "лимит на слот > обучающий контекст модели"),
       [PerSlotCapIneffective] = (ValidationSeverity.Warning, "-c и лимит на слот, но лимит > ёмкости пула на слот (каппинг не действует)"),
+      [PerSlotLimitIgnoredByMode] = (ValidationSeverity.Info, "лимит на слот задан, но в текущем режиме контекста не эмитируется (--kv-unified-per-slot не передаётся)"),
       [TotalCtxExceedsModelCtx] = (ValidationSeverity.Warning, "-c > обучающий контекст модели (сервер каппит)"),
       [CacheIdleSlotsWithoutRam] = (ValidationSeverity.Warning, "--cache-idle-slots при --cache-ram 0"),
       [FitWithSplitModeTensor] = (ValidationSeverity.Warning, "AUTO (--fit on) + split-mode tensor (сервер отключает --fit, не падает)"),
@@ -97,7 +99,7 @@ public static class CommandValidation
     var result = new List<ValidationMessage>();
     RuleUbatchGtBatch(p, g, ctx, result);
     RuleSlotsNonPositive(p, g, ctx, result);
-    RulePerSlot(p, g, ctx, result);          // PerSlotNonPositive/ExceedsModelCtx/CapIneffective
+    RulePerSlot(p, g, ctx, result);          // PerSlotNonPositive/ExceedsModelCtx/CapIneffective/PerSlotLimitIgnoredByMode
     RuleTotalCtx(p, g, ctx, result);         // TotalCtxExceedsModelCtx
     RuleCacheIdleSlots(p, g, ctx, result);   // CacheIdleSlotsWithoutRam
     RuleFitSplitMode(p, g, ctx, result);     // FitWithSplitModeTensor
@@ -153,8 +155,24 @@ public static class CommandValidation
           out_.Add(new(ValidationSeverity.Warning, PerSlotCapIneffective,
             $"Заданы и -c {totalCtx}, и лимит на слот {limit}, но лимит превышает ёмкость пула на слот ({cap}): каппинг не действует, слоты ограничены {cap}. Увеличь пул (-c) или снизь лимит на слот.", "--kv-unified-per-slot"));
       }
+
+      // B3: лимит на слот задан, но режим контекста не PerSlotLimit → --kv-unified-per-slot не эмитируется
+      // (после B1 молча, теперь Info — пользователь переключил режим, а сохранённый лимит остался).
+      if (ctx.Mode != ContextMode.PerSlotLimit)
+        out_.Add(new(ValidationSeverity.Info, PerSlotLimitIgnoredByMode,
+          $"Лимит на слот ({limit}) сохранён, но в режиме «{ModeName(ctx.Mode)}» не используется — --kv-unified-per-slot не передаётся серверу (пул определяет -c или модель). Измени режим на «Лимит на слот», если нужен именно лимит на слот.", "--kv-unified-per-slot"));
     }
   }
+
+  /// <summary>Человеко-читаемое имя режима контекста (аналог подписей в VM, MainViewModel.cs:288).
+  //  Только для текста правила — источник истины по эмиссии остаётся в билдере.</summary>
+  private static string ModeName(ContextMode mode) => mode switch
+  {
+    ContextMode.TotalPool => "Общий пул",
+    ContextMode.PerSlotLimit => "Лимит на слот",
+    ContextMode.ModelDefault => "По умолчанию модели",
+    _ => mode.ToString(),
+  };
 
   /// <summary>Эффективная ёмкость пула на слот (server-context.cpp / src/llama-context.cpp:425-438):
   /// unified ON → весь пул; unified OFF → пул/слоты. Если состояние неоднозначно → null
