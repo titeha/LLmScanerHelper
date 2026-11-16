@@ -269,6 +269,35 @@ namespace LlmScanHelper.ViewModels
           : ms.ReasonBudgetMessage;
         _suppressReasonMsgEdit = false;
 
+        // F6: по-модельные серверные параметры — читаем из профиля модели, переопределяя
+        // глобальные дефолты (полученные в ApplyGlobalFromStore()). Неофолтное значение
+        // (null / TriStateFlag.Default) не обнуляет VM-свойство: сохраняем текущее (без
+        // «молчаливого» сброса). Невозобновляемые скаляры (Mode, Batch, UBatch, Slots, Threads,
+        // sampling) профиль несёт всегда — читаем без условия.
+        ContextMode = ms.Mode;
+        if (ms.PerSlotContextLimit.HasValue)
+          PerSlotContextLimit = ms.PerSlotContextLimit.Value;
+        if (ms.KvOffload != TriStateFlag.Default)
+          KvOffload = ms.KvOffload;
+        if (ms.CacheRamMiB.HasValue)
+          CacheRam = ms.CacheRamMiB.Value;
+        if (ms.CacheIdleSlots != TriStateFlag.Default)
+          CacheIdleSlots = ms.CacheIdleSlots;
+        Batch = ms.Batch;
+        UBatch = ms.UBatch;
+        Slots = ms.Slots;
+        Threads = ms.Threads;
+        SamplingEnabled = ms.SamplingEnabled;
+        Temp = ms.Temp;
+        TopK = ms.TopK;
+        TopP = ms.TopP;
+        MinP = ms.MinP;
+        RepeatPenalty = ms.RepeatPenalty;
+        RepeatLastN = ms.RepeatLastN;
+        PresencePenalty = ms.PresencePenalty;
+        FrequencyPenalty = ms.FrequencyPenalty;
+        Seed = ms.Seed;
+
         // --jinja: авто по вердикту сканера; ручной выбор юзера имеет приоритет
         _suppressJinjaEdit = true;
         JinjaChecked = ms.JinjaEdited ? ms.UseJinja : g.ToolSupport == ToolSupportKind.Yes;
