@@ -188,6 +188,28 @@ namespace LlmScanHelper.ViewModels
       // Способности preserve/effort (S9): tri-state и строка усилия, сохраняются по-модельно.
       ms.ReasoningPreserve = ReasoningPreserve;
       ms.ReasoningEffort = ReasoningEffort;
+
+      // F6: по-модельные серверные параметры — пишем текущие VM-значения в профиль модели.
+      // int? записываем через «0 → null», чтобы нейтральный дефолт не менял строку (CONTEXT §5.3).
+      ms.Mode = ContextMode;
+      ms.PerSlotContextLimit = PerSlotContextLimit > 0 ? PerSlotContextLimit : null;
+      ms.KvOffload = KvOffload;
+      ms.CacheRamMiB = CacheRam > 0 ? (int?)CacheRam : null;
+      ms.CacheIdleSlots = CacheIdleSlots;
+      ms.Batch = Batch;
+      ms.UBatch = UBatch;
+      ms.Slots = Slots;
+      ms.Threads = Threads;
+      ms.SamplingEnabled = SamplingEnabled;
+      ms.Temp = Temp;
+      ms.TopK = TopK;
+      ms.TopP = TopP;
+      ms.MinP = MinP;
+      ms.RepeatPenalty = RepeatPenalty;
+      ms.RepeatLastN = RepeatLastN;
+      ms.PresencePenalty = PresencePenalty;
+      ms.FrequencyPenalty = FrequencyPenalty;
+      ms.Seed = Seed;
     }
   }
 }
