@@ -247,6 +247,28 @@
                               ItemsSource="{Binding FlashOptions}"
                               SelectedItem="{Binding Flash}"
                               ToolTip="{x:Static t:ToolTips.Flash}" />
+                    <!-- Загрузка модели (-lm) / Ленивая загрузка (-lzm), по-модельно (D1). -->
+                    <TextBlock Text="Загрузка модели (-lm):"
+                               Style="{StaticResource Lbl}"
+                               Margin="16,0,6,0" />
+                    <ComboBox Width="200"
+                              ToolTip="{x:Static t:ToolTips.LoadMode}">
+                      <ComboBoxItem Content="по умолчанию (auto)" Tag="" />
+                      <ComboBoxItem Content="none" Tag="none" />
+                      <ComboBoxItem Content="mmap" Tag="mmap" />
+                      <ComboBoxItem Content="mlock" Tag="mlock" />
+                      <ComboBoxItem Content="mmap+mlock" Tag="mmap+mlock" />
+                      <ComboBoxItem Content="dio" Tag="dio" />
+                    </ComboBox>
+                    <TextBlock Text="Ленивая загрузка (-lzm):"
+                               Style="{StaticResource Lbl}"
+                               Margin="16,0,6,0" />
+                    <ComboBox Width="200"
+                              ToolTip="{x:Static t:ToolTips.LazyMode}">
+                      <ComboBoxItem Content="по умолчанию (auto)" Tag="" />
+                      <ComboBoxItem Content="on" Tag="on" />
+                      <ComboBoxItem Content="off" Tag="off" />
+                    </ComboBox>
                   </StackPanel>
                 </StackPanel>
               </GroupBox>

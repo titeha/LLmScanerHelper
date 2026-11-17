@@ -138,6 +138,18 @@ namespace LlmScanHelper.Texts
       "auto — решает runtime; on — принудительно; с квантованным KV проверяй лог.\n" +
       "Кастомная сборка: GGML_CUDA_FA_ALL_QUANTS=ON.";
 
+    public const string LoadMode =
+      "--load-mode {auto,none,mmap,mlock,mmap+mlock,dio} — способ загрузки весов модели.\n" +
+      "auto — mmap, если устройство поддерживает (дефолт сервера); none — без режима загрузки;\n" +
+      "mlock — держать модель в RAM, не свапать; dio — Direct I/O, если доступен.\n" +
+      "--lazy-mode бессмысленен при none/dio (нет mmap). «по умолчанию (auto)» = серверный дефолт.";
+
+    public const string LazyMode =
+      "--lazy-mode {on,auto,off} — ленивое чтение крупных тензоров (таблица эмбеддингов) построчно\n" +
+      "по мере надобности, а не целиком в RAM. Требует mmap: бессмысленно при --load-mode none/dio.\n" +
+      "auto — lazy только для тензоров > 4 GiB. Экономит RAM на моделях с большой матрицей\n" +
+      "эмбеддингов (122B, Qwen3.8), если RAM в дефиците; не влияет на VRAM. «по умолчанию (auto)» = серверный дефолт.";
+
     public const string Mode =
       "AUTO — llama.cpp сам раскладывает модель (--fit on), точный -ngl не задаётся.\n" +
       "MANUAL — экспертный: --fit off, явный -ngl и --tensor-split (пропорции!).\n" +
