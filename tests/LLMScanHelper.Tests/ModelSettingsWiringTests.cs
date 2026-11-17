@@ -183,4 +183,33 @@ public class ModelSettingsWiringTests
     // READ отдельно: ApplyModelProfile должно читать поле из профиля модели в VM-свойство.
     Assert.Equal(value, ApplyFromStore(msField, vmProp, value));
   }
+
+  // ==================== D2: --op-offload / --no-op-offload (roundtrip, C3-хелпер) ====================
+
+  [Fact]
+  public void OpOffload_Off_RoundTrip_EmitsNoOpOffload()
+  {  // Off → SaveNow → новый store → Apply → ToParams → строка.
+    var (command, _) = RoundTrip("OpOffload", "OpOffload", TriStateFlag.Off);
+    Assert.DoesNotContain("(сначала выбери модель)", command);
+    Assert.Contains("--no-op-offload", command);
+    Assert.DoesNotContain("--op-offload", command);
+  }
+
+  [Fact]
+  public void OpOffload_On_RoundTrip_EmitsOpOffload()
+  {
+    var (command, _) = RoundTrip("OpOffload", "OpOffload", TriStateFlag.On);
+    Assert.DoesNotContain("(сначала выбери модель)", command);
+    Assert.Contains("--op-offload", command);
+    Assert.DoesNotContain("--no-op-offload", command);
+  }
+
+  [Fact]
+  public void OpOffload_Default_RoundTrip_Not_Emitted()
+  {
+    var (command, _) = RoundTrip("OpOffload", "OpOffload", TriStateFlag.Default);
+    Assert.DoesNotContain("(сначала выбери модель)", command);
+    Assert.DoesNotContain("--op-offload", command);
+    Assert.DoesNotContain("--no-op-offload", command);
+  }
 }
