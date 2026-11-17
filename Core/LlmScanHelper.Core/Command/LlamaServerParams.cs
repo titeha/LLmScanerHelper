@@ -93,6 +93,14 @@ public sealed record LlamaServerParams
   // Default → не эмитировать (дефолт llama.cpp — включён); On/Off → явно передать положение.
   // common/arg.cpp:2908-2914. По-модельно (TriStateFlag, дефолт Default).
   public TriStateFlag OpOffload { get; init; } = TriStateFlag.Default;
+
+  // D3: кэш MoE-экспертов в CPU (--moe-cache-mib / --cpu-moe / --n-cpu-moe, common/arg.cpp:2711-2736).
+  // MoeCacheMiB: null / <=0 → не эмитировать (дефолт — без лимита); CpuMoe: false → не эмитировать;
+  // NCpuMoe: null → не эмитировать. По-модельно (в LlamaServerParams.ModelSettings-перенос).
+  public int? MoeCacheMiB { get; init; }
+  public bool CpuMoe { get; init; }
+  public int? NCpuMoe { get; init; }
+
   public int ReasonBudget { get; init; } = 4096;
   public string ReasonBudgetMessage { get; init; } = AppDefaults.DefaultReasonBudgetMessage;
 

@@ -76,6 +76,13 @@ namespace LlmScanHelper.Models.Command
     public const string CheckpointMinStep = "--checkpoint-min-step";
     /// <summary>Короткий алиас --checkpoint-min-step.</summary>
     public const string CheckpointMinStepShort = "-cms";
+    /// <summary>Размер GPU-кэша в MiB для MoE-экспертов в CPU (default: из модели).
+    //  common/arg.cpp:2728-2736; value < 0 → исключение. Для MoE-экспертов в CPU (см. CpuMoe/NCpuMoe).</summary>
+    public const string MoeCacheMiB = "--moe-cache-mib";
+    /// <summary>Все MoE-эксперты в CPU. common/arg.cpp:2711-2712.</summary>
+    public const string CpuMoe = "--cpu-moe";
+    /// <summary>Только первые N слоёв MoE-экспертов в CPU. common/arg.cpp:2718-2719.</summary>
+    public const string NCpuMoe = "--n-cpu-moe";
 
     // ── Типы KV-кэша ───────────────────────────────────────────────────
     /// <summary>Тип KV-кэша для K (допустимые значения — KvCacheTypes.Allowed).</summary>

@@ -96,6 +96,19 @@ public static class LlamaServerCommandBuilder
       }
     }
 
+    // D3: кэш MoE-экспертов в CPU (common/arg.cpp:2711-2736). В блоке устройств/раскладки, чтобы
+    // «cpu-moe / n-cpu-moe / moe-cache-mib» шли вместе с раскладкой -ngl/--tensor-split. Нейтральны:
+    //   --moe-cache-mib: только при mib > 0 (0 / null → дефолт — без лимита, не эмитируем);
+    //   --cpu-moe: только при true (false → серверный дефолт, не эмитируем);
+    //   --n-cpu-moe: только при заданном N (null → не эмитируем).
+    // Дефолты → «ничего», строка baseline не меняется (инвариант CONTEXT §5.3).
+    if (p.MoeCacheMiB is { } moeCacheMiB && moeCacheMiB > 0)
+      sb.Append(" ").Append(ServerFlags.MoeCacheMiB).Append(" ").Append(moeCacheMiB);
+    if (p.CpuMoe)
+      sb.Append(" ").Append(ServerFlags.CpuMoe);
+    if (p.NCpuMoe is { } nCpuMoe)
+      sb.Append(" ").Append(ServerFlags.NCpuMoe).Append(" ").Append(nCpuMoe);
+
     // Контекст / слоты / unified KV (S2). При пустом ContextConfig — вывод из плоских полей
     // (совместимость с VM: дефолты воспроизводят baseline — всегда -c и -np).
     ContextConfig cc = p.ContextConfig ?? ContextConfig.FromLegacy(p.Slots, p.Context);
