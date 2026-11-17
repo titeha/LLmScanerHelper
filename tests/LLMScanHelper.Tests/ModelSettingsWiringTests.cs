@@ -212,4 +212,57 @@ public class ModelSettingsWiringTests
     Assert.DoesNotContain("--op-offload", command);
     Assert.DoesNotContain("--no-op-offload", command);
   }
+
+  // ==================== D3: --moe-cache-mib / --cpu-moe / --n-cpu-moe (roundtrip) ================
+
+  [Fact]
+  public void MoeCacheMiB_Combined_CpuMoe_RoundTrip_EmitsBoth()
+  {
+    // D3 (acceptance п.5): MoeCacheMiB=4096 + CpuMoe=true → SaveNow → новый store → Apply →
+    // ToParams → строка содержит оба флага.
+    string tmp = TempFile();
+    try
+    {
+      var vm1 = TestVm.New();
+      vm1.UseSettingsStoreForTest(new SettingsStore(tmp));
+      VmProp("MoeCacheMiB").SetValue(vm1, 4096);
+      VmProp("CpuMoe").SetValue(vm1, true);
+      vm1._currentPath = ModelPath;
+      vm1.FlushPendingSave();
+
+      var vm2 = TestVm.New();
+      var store2 = new SettingsStore(tmp);
+      store2.Load();
+      vm2.UseSettingsStoreForTest(store2);
+      LoadProfile(vm2);
+      string command = vm2.BuildCommand(ModelPath);
+
+      Assert.DoesNotContain("(сначала выбери модель)", command);
+      Assert.Contains("--moe-cache-mib 4096", command);
+      Assert.Contains("--cpu-moe", command);
+    }
+    finally { if (File.Exists(tmp)) File.Delete(tmp); }
+  }
+
+  [Fact]
+  public void MoeCacheMiB_RoundTrip_EmitsMiBOnly()
+  {
+    // MoeCacheMiB=2048 (отдельно) → --moe-cache-mib 2048; --cpu-moe / --n-cpu-moe НЕ эмитируются.
+    var (command, _) = RoundTrip("MoeCacheMiB", "MoeCacheMiB", 2048);
+    Assert.DoesNotContain("(сначала выбери модель)", command);
+    Assert.Contains("--moe-cache-mib 2048", command);
+    Assert.DoesNotContain("--cpu-moe", command);
+    Assert.DoesNotContain("--n-cpu-moe", command);
+  }
+
+  [Fact]
+  public void CpuMoe_RoundTrip_EmitsCpuMoeOnly()
+  {
+    // CpuMoe=true (отдельно) → --cpu-moe; --moe-cache-mib / --n-cpu-moe НЕ эмитируются.
+    var (command, _) = RoundTrip("CpuMoe", "CpuMoe", true);
+    Assert.DoesNotContain("(сначала выбери модель)", command);
+    Assert.Contains("--cpu-moe", command);
+    Assert.DoesNotContain("--moe-cache-mib", command);
+    Assert.DoesNotContain("--n-cpu-moe", command);
+  }
 }
