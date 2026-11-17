@@ -239,6 +239,11 @@ public static class LlamaServerCommandBuilder
       }
     }
 
+    // --op-offload / --no-op-offload: выгрузка хост-тензоров (эмбеддинги/output_norm) на GPU.
+    // Default → не эмитируем (дефолт llama.cpp — включён); On/Off → явно передать положение.
+    // common/arg.cpp:2908-2914. По-модельно (TriStateFlag в LlamaServerParams.OpOffload).
+    AppendTri(sb, p.OpOffload, ServerFlags.OpOffload, ServerFlags.NoOpOffload);
+
     return sb.ToString();
   }
 

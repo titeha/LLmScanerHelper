@@ -43,6 +43,8 @@ namespace LlmScanHelper.Tests
         [InlineData("-kvo",                 ServerFlags.KvOffloadShort)]
         [InlineData("--no-kv-offload",      ServerFlags.NoKvOffload)]
         [InlineData("-nkvo",                ServerFlags.NoKvOffloadShort)]
+        [InlineData("--op-offload",         ServerFlags.OpOffload)]
+        [InlineData("--no-op-offload",      ServerFlags.NoOpOffload)]
         [InlineData("--ctx-checkpoints",    ServerFlags.CtxCheckpoints)]
         [InlineData("-ctxcp",               ServerFlags.CtxCheckpointsShort)]
         [InlineData("--swa-checkpoints",    ServerFlags.SwaCheckpoints)]

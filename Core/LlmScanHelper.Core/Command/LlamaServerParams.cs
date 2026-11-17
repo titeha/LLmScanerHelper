@@ -89,6 +89,10 @@ public sealed record LlamaServerParams
   // явно передать положение. Решение владельца: привязки к on/auto нет — эмитируется при
   // tri-state ≠ Default whenever модель поддерживает reasoning (см. LlamaServerCommandBuilder).
   public TriStateFlag ReasoningPreserve { get; init; } = TriStateFlag.Default;
+  // --op-offload / --no-op-offload: выгрузка хост-тензоров (эмбеддинги/output_norm) на GPU.
+  // Default → не эмитировать (дефолт llama.cpp — включён); On/Off → явно передать положение.
+  // common/arg.cpp:2908-2914. По-модельно (TriStateFlag, дефолт Default).
+  public TriStateFlag OpOffload { get; init; } = TriStateFlag.Default;
   public int ReasonBudget { get; init; } = 4096;
   public string ReasonBudgetMessage { get; init; } = AppDefaults.DefaultReasonBudgetMessage;
 

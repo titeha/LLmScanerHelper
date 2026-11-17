@@ -61,6 +61,11 @@ namespace LlmScanHelper.Models.Command
     public const string NoKvOffload = "--no-kv-offload";
     /// <summary>Короткий алиас --no-kv-offload.</summary>
     public const string NoKvOffloadShort = "-nkvo";
+    /// <summary>Выгрузка хост-операций (эмбеддинги/output_norm) на GPU.
+    /// common/arg.cpp:2908-2914; дефолт llama.cpp — включено.</summary>
+    public const string OpOffload = "--op-offload";
+    /// <summary>Отрицание --op-offload.</summary>
+    public const string NoOpOffload = "--no-op-offload";
     /// <summary>Максимум контекстных чекпоинтов на слот (default: 32).</summary>
     public const string CtxCheckpoints = "--ctx-checkpoints";
     /// <summary>Короткий алиас --ctx-checkpoints.</summary>
