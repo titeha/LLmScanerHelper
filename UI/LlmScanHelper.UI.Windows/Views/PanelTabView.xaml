@@ -252,6 +252,8 @@
                                Style="{StaticResource Lbl}"
                                Margin="16,0,6,0" />
                     <ComboBox Width="200"
+                              SelectedValue="{Binding LoadMode}"
+                              SelectedValuePath="Tag"
                               ToolTip="{x:Static t:ToolTips.LoadMode}">
                       <ComboBoxItem Content="по умолчанию (auto)" Tag="" />
                       <ComboBoxItem Content="none" Tag="none" />
@@ -264,6 +266,8 @@
                                Style="{StaticResource Lbl}"
                                Margin="16,0,6,0" />
                     <ComboBox Width="200"
+                              SelectedValue="{Binding LazyMode}"
+                              SelectedValuePath="Tag"
                               ToolTip="{x:Static t:ToolTips.LazyMode}">
                       <ComboBoxItem Content="по умолчанию (auto)" Tag="" />
                       <ComboBoxItem Content="on" Tag="on" />

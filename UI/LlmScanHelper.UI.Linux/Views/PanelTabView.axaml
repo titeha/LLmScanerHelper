@@ -213,6 +213,8 @@
                                VerticalAlignment="Center"
                                Margin="16,0,6,0" />
                     <ComboBox Width="200"
+                              SelectedValue="{Binding LoadMode}"
+                              SelectedValueBinding="{Binding Path=Tag, RelativeSource={RelativeSource Self}}"
                               ToolTip.Tip="{x:Static t:ToolTips.LoadMode}">
                       <ComboBoxItem Tag="" Content="по умолчанию (auto)" />
                       <ComboBoxItem Tag="none" Content="none" />
@@ -225,6 +227,8 @@
                                VerticalAlignment="Center"
                                Margin="16,0,6,0" />
                     <ComboBox Width="200"
+                              SelectedValue="{Binding LazyMode}"
+                              SelectedValueBinding="{Binding Path=Tag, RelativeSource={RelativeSource Self}}"
                               ToolTip.Tip="{x:Static t:ToolTips.LazyMode}">
                       <ComboBoxItem Tag="" Content="по умолчанию (auto)" />
                       <ComboBoxItem Tag="on" Content="on" />
