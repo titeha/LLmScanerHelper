@@ -43,8 +43,8 @@ public class CommandValidationTests
   [Fact]
   public void Catalog_CountAndContainsAllRules()
   {
-    Assert.Equal(19, CommandValidation.All.Count());
-    Assert.Equal(19, CommandValidation.Catalog.Count);
+    Assert.Equal(21, CommandValidation.All.Count());
+    Assert.Equal(21, CommandValidation.Catalog.Count);
     foreach (string id in CommandValidation.All)
       Assert.True(CommandValidation.Catalog.ContainsKey(id), $"каталог не содержит {id}");
   }
@@ -69,6 +69,8 @@ public class CommandValidationTests
   [InlineData(CommandValidation.ReasoningEffortInvalidValue, ValidationSeverity.Error)]
   [InlineData(CommandValidation.ReasonPreserveUnconfirmed, ValidationSeverity.Warning)]
   [InlineData(CommandValidation.KvUnifiedOffWithManySlots, ValidationSeverity.Info)]
+  [InlineData(CommandValidation.MoeCacheNegative, ValidationSeverity.Error)]
+  [InlineData(CommandValidation.FitDisabledByOverrides, ValidationSeverity.Warning)]
   public void Catalog_SeverityMatchesSpecification(string ruleId, ValidationSeverity expected)
     => Assert.Equal(expected, CommandValidation.Catalog[ruleId].Severity);
 
@@ -592,6 +594,54 @@ public class CommandValidationTests
   {
     var p = new LlamaServerParams { ContextConfig = new ContextConfig { Slots = 3, UnifiedKv = TriStateFlag.On } };
     Assert.False(Has(Validate(p, Gguf()), CommandValidation.KvUnifiedOffWithManySlots));
+  }
+
+  // ==================== 20–21. MoE-кэш (MoeCacheNegative / FitDisabledByOverrides) ==========
+
+  [Fact]
+  public void MoeCacheNegatives_MoeCacheMiBNegative_FiresError()
+  {
+    var m = Find(Validate(new LlamaServerParams { MoeCacheMiB = -1 }, Gguf()), CommandValidation.MoeCacheNegative);
+
+    Assert.NotNull(m);
+    Assert.Equal(ValidationSeverity.Error, m!.Severity);
+    Assert.Equal("--moe-cache-mib", m.Parameter);
+  }
+
+  [Fact]
+  public void MoeCacheNegatives_MoeCacheMiBZero_NoFinding()
+  {
+    Assert.False(Has(Validate(new LlamaServerParams { MoeCacheMiB = 0 }, Gguf()), CommandValidation.MoeCacheNegative));
+  }
+
+  [Fact]
+  public void MoeCacheNegatives_MoeCacheMiBPositive_NoFinding()
+  {
+    Assert.False(Has(Validate(new LlamaServerParams { MoeCacheMiB = 4096 }, Gguf()), CommandValidation.MoeCacheNegative));
+  }
+
+  [Fact]
+  public void FitDisabledByOverrides_CpuMoe_FiresWarning()
+  {
+    var m = Find(Validate(new LlamaServerParams { CpuMoe = true }, Gguf()), CommandValidation.FitDisabledByOverrides);
+
+    Assert.NotNull(m);
+    Assert.Equal(ValidationSeverity.Warning, m!.Severity);
+  }
+
+  [Fact]
+  public void FitDisabledByOverrides_NCpuMoe_FiresWarning()
+  {
+    var m = Find(Validate(new LlamaServerParams { NCpuMoe = 5 }, Gguf()), CommandValidation.FitDisabledByOverrides);
+
+    Assert.NotNull(m);
+    Assert.Equal(ValidationSeverity.Warning, m!.Severity);
+  }
+
+  [Fact]
+  public void FitDisabledByOverrides_None_NoFinding()
+  {
+    Assert.False(Has(Validate(new LlamaServerParams(), Gguf()), CommandValidation.FitDisabledByOverrides));
   }
 
   // ==================== 13–16. Reasoning-предикаты (синтетика) ==========================

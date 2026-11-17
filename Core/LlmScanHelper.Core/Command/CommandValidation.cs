@@ -47,6 +47,8 @@ public static class CommandValidation
   public const string ReasoningEffortInvalidValue = "ReasoningEffortInvalidValue";
   public const string ReasonPreserveUnconfirmed = "ReasonPreserveUnconfirmed";
   public const string KvUnifiedOffWithManySlots = "KvUnifiedOffWithManySlots";
+  public const string MoeCacheNegative = "MoeCacheNegative";
+  public const string FitDisabledByOverrides = "FitDisabledByOverrides";
 
   /// <summary>Все идентификаторы правил (для тестов и будущего UI).</summary>
   public static IReadOnlyCollection<string> All { get; } = new[]
@@ -57,6 +59,7 @@ public static class CommandValidation
     ManualSplitWithoutDevices,
     InvalidTensorSplit, ReasoningEffortUnsupported, ReasoningEffortUnknownList,
     ReasoningEffortInvalidValue, ReasonPreserveUnconfirmed, KvUnifiedOffWithManySlots,
+    MoeCacheNegative, FitDisabledByOverrides,
   };
 
   /// <summary>
@@ -85,6 +88,8 @@ public static class CommandValidation
       [ReasoningEffortInvalidValue] = (ValidationSeverity.Error, "значение effort вне серверного набора"),
       [ReasonPreserveUnconfirmed] = (ValidationSeverity.Warning, "--reasoning-preserve включён, поддержка шаблоном не подтверждена"),
       [KvUnifiedOffWithManySlots] = (ValidationSeverity.Info, "unified KV выключен при >1 слоте (пул делится)"),
+      [MoeCacheNegative] = (ValidationSeverity.Error, "--moe-cache-mib < 0 (сервер бросает при разборе аргумента)"),
+      [FitDisabledByOverrides] = (ValidationSeverity.Warning, "cpu-moe / n-cpu-moe — пользовательские overrides раскладки: --fit не применится"),
     };
 
   // ── Вход: валидация разрешённого конфига. Порядок проверки фиксирован (детерминизм) ──
@@ -109,6 +114,7 @@ public static class CommandValidation
     RuleManualSplit(p, g, ctx, result);      // ManualSplitWithoutDevices / InvalidTensorSplit
     RuleReasoning(p, g, ctx, result);        // ReasoningEffort* / ReasonPreserve (S3: см. отчёт)
     RuleKvUnifiedOff(p, g, ctx, result);     // KvUnifiedOffWithManySlots
+    RuleMoeCache(p, g, ctx, result);         // MoeCacheNegative / FitDisabledByOverrides
     return result;
   }
 
@@ -302,6 +308,22 @@ public static class CommandValidation
     if (ctx.UnifiedKv == TriStateFlag.Off && ctx.Slots is { } slots && slots > 1)
       out_.Add(new(ValidationSeverity.Info, KvUnifiedOffWithManySlots,
         $"Unified KV выключен при {slots} слотах: общий пул контекста делится между слотами (каждый получает лишь часть). Для одного coding-agent обычно быстрее/предсказуемее -np 1 или включённый unified.", "--no-kv-unified"));
+  }
+
+  /// <summary>MoeCacheNegative: --moe-cache-mib < 0. Server бросает при разборе аргумента
+  /// (arg.cpp:2728-2736: value < 0 → exception, перехвачен → abort) → Error.</summary>
+  private static void RuleMoeCache(LlamaServerParams p, GgufInfo? g, ContextConfig ctx, List<ValidationMessage> out_)
+  {
+    if (p.MoeCacheMiB is { } mib && mib < 0)
+      out_.Add(new(ValidationSeverity.Error, MoeCacheNegative,
+        $"Размер кэша MoE-экспертов (--moe-cache-mib {mib}) должен быть неотрицательным: отрицательные значения не задают размер кэша. Поставьте 0 (без лимита) или положительное число в MiB.", "--moe-cache-mib"));
+
+    // cpu-moe / n-cpu-moe — пользовательские overrides раскладки MoE. Включение кэша MoE в CPU
+    // отключает pipeline parallelism (src/llama-context.cpp:580-586), а --fit полагает на
+    // авто-раскладку → при overrides fit молча отключается (fit.cpp:565-566, 975-977). Warning.
+    if (p.CpuMoe == true || p.NCpuMoe is { })
+      out_.Add(new(ValidationSeverity.Warning, FitDisabledByOverrides,
+        "--fit не применится: заданы пользовательские overrides раскладки (cpu-moe / n-cpu-moe). Авто-подбор -ngl/контекста отключён (кэш MoE в CPU отключает pipeline parallelism). Уберите overrides или переключитесь на ручной -ngl в MANUAL.", "--cpu-moe"));
   }
 
   // ── Reasoning-предикаты (чистые, unit-тестируемые; S3: end-to-end после S04/S05/S09) ──
