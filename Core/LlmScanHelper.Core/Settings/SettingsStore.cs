@@ -86,6 +86,11 @@ namespace LlmScanHelper.Models.Settings
     public string KvV { get; set; } = "q8_0";
     public string Flash { get; set; } = "auto";
 
+    // Способ загрузки весов / ленивое чтение (D1, по-модельно, Q4). "" = не эмитировать
+    // (нейтральный дефолт — инвариант CONTEXT §5.3). Хранится по-модельно, как Flash.
+    public string LoadMode { get; set; } = "";
+    public string LazyMode { get; set; } = "";
+
     public bool MtpChecked { get; set; }
     public int DraftMax { get; set; } = 3;
     public int DraftMin { get; set; } = 0;

@@ -43,6 +43,10 @@ public sealed record LlamaServerParams
   public int CpuMaskBatch { get; init; } = 0;
   public int CpuStrictBatch { get; init; } = 0;
   public string Flash { get; init; } = "auto";
+  // Способ загрузки весов / ленивое чтение (по-модельно, Q4). "" = не эмитировать
+  // (нейтральный дефолт — инвариант CONTEXT §5.3: строка baseline не меняется).
+  public string LoadMode { get; init; } = "";
+  public string LazyMode { get; init; } = "";
   public bool Perf { get; init; } = true;
 
   // Поведение сервера

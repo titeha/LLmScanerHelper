@@ -190,6 +190,21 @@ namespace LlmScanHelper.ViewModels
     private string _flash = "auto";
     public string Flash { get => _flash; set { if (Set(ref _flash, value)) SaveSoon(); } }
 
+    // Способ загрузки весов / ленивое чтение (D1, по-модельно, Q4). "" = не эмитировать.
+    private string _loadMode = "";
+    public string LoadMode
+    {
+      get => _loadMode;
+      set { if (Set(ref _loadMode, value)) SaveSoon(); }
+    }
+
+    private string _lazyMode = "";
+    public string LazyMode
+    {
+      get => _lazyMode;
+      set { if (Set(ref _lazyMode, value)) SaveSoon(); }
+    }
+
     // ==================== Контекст: режим, слоты, unified KV, кэш (S9) ======
     // Эти свойства мапятся в Core-record ContextConfig (один к одному) в BuildContextConfig().
     // Режим задания контекста — enum из Core (единый источник); подписи — в массивах ниже,

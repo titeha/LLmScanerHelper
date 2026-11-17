@@ -152,6 +152,9 @@ public class ModelSettingsWiringTests
     new object[] { "KvOffload", "KvOffload", TriStateFlag.On },
     new object[] { "CacheRamMiB", "CacheRam", 4321 },
     new object[] { "CacheIdleSlots", "CacheIdleSlots", TriStateFlag.On },
+    // Загрузка модели (D1, по-модельно, Q4).
+    new object[] { "LoadMode", "LoadMode", "mmap" },
+    new object[] { "LazyMode", "LazyMode", "on" },
     // Нагрузка под модель.
     new object[] { "Batch", "Batch", 1234 },
     new object[] { "UBatch", "UBatch", 5678 },

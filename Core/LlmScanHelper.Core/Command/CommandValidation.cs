@@ -38,6 +38,7 @@ public static class CommandValidation
   public const string CacheIdleSlotsWithoutRam = "CacheIdleSlotsWithoutRam";
   public const string FitWithSplitModeTensor = "FitWithSplitModeTensor";
   public const string KvTypeNotAllowed = "KvTypeNotAllowed";
+  public const string LoadModeNotAllowed = "LoadModeNotAllowed";
   public const string MtpWithoutMtp = "MtpWithoutMtp";
   public const string ExternalMtpHeadWithoutMtp = "ExternalMtpHeadWithoutMtp";
   public const string ManualSplitWithoutDevices = "ManualSplitWithoutDevices";
@@ -57,6 +58,7 @@ public static class CommandValidation
     ManualSplitWithoutDevices,
     InvalidTensorSplit, ReasoningEffortUnsupported, ReasoningEffortUnknownList,
     ReasoningEffortInvalidValue, ReasonPreserveUnconfirmed, KvUnifiedOffWithManySlots,
+    LoadModeNotAllowed,
   };
 
   /// <summary>
@@ -85,6 +87,7 @@ public static class CommandValidation
       [ReasoningEffortInvalidValue] = (ValidationSeverity.Error, "значение effort вне серверного набора"),
       [ReasonPreserveUnconfirmed] = (ValidationSeverity.Warning, "--reasoning-preserve включён, поддержка шаблоном не подтверждена"),
       [KvUnifiedOffWithManySlots] = (ValidationSeverity.Info, "unified KV выключен при >1 слоте (пул делится)"),
+      [LoadModeNotAllowed] = (ValidationSeverity.Error, "--load-mode вне 6 допустимых значений"),
     };
 
   // ── Вход: валидация разрешённого конфига. Порядок проверки фиксирован (детерминизм) ──
@@ -104,6 +107,7 @@ public static class CommandValidation
     RuleCacheIdleSlots(p, g, ctx, result);   // CacheIdleSlotsWithoutRam
     RuleFitSplitMode(p, g, ctx, result);     // FitWithSplitModeTensor
     RuleKvTypes(p, g, ctx, result);          // KvTypeNotAllowed
+    RuleLoadMode(p, g, ctx, result);         // LoadModeNotAllowed
     RuleMtp(p, g, ctx, result);              // MtpWithoutMtp
     RuleExternalMtpHead(p, g, ctx, result);  // ExternalMtpHeadWithoutMtp
     RuleManualSplit(p, g, ctx, result);      // ManualSplitWithoutDevices / InvalidTensorSplit
@@ -239,6 +243,22 @@ public static class CommandValidation
           $"Тип KV для V-черновика ({p.DraftV}) вне допустимого набора (f32, f16, bf16, q8_0, q4_0, q4_1, iq4_nl, q5_0, q5_1): сервер отклонит команду.", "--spec-draft-type-v"));
     }
   }
+
+  /// <summary>LoadModeNotAllowed: --load-mode вне 6 допустимых значений
+  // (auto, none, mmap, mlock, mmap+mlock, dio; common/arg.cpp:2642-2660; сервер отклоняет).
+  // UI не пропустит списком, правило — защита от прямых параметров.</summary>
+  private static void RuleLoadMode(LlamaServerParams p, GgufInfo? g, ContextConfig ctx, List<ValidationMessage> out_)
+  {
+    if (!string.IsNullOrEmpty(p.LoadMode) && !LoadModeAllowed.Contains(p.LoadMode))
+      out_.Add(new(ValidationSeverity.Error, LoadModeNotAllowed,
+        $"--load-mode ({p.LoadMode}) вне допустимого набора (auto, none, mmap, mlock, mmap+mlock, dio): сервер отклонит команду.", "--load-mode"));
+  }
+
+  /// <summary>Серверный допустимый набор значений --load-mode (arg.cpp:2642-2660).</summary>
+  internal static readonly IReadOnlySet<string> LoadModeAllowed = new HashSet<string>(StringComparer.Ordinal)
+  {
+    "auto", "none", "mmap", "mlock", "mmap+mlock", "dio",
+  };
 
   /// <summary>MtpWithoutMtp: MTP включён пользователем, но в модели нет MTP/nextn-тензоров.
   /// Флаг бесполезен (builder и так не эмитит MTP без g.HasMtp). В реальном приложении VM гасит

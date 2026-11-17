@@ -172,6 +172,8 @@ namespace LlmScanHelper.ViewModels
       ms.KvK = KvK;
       ms.KvV = KvV;
       ms.Flash = Flash;
+      ms.LoadMode = LoadMode;
+      ms.LazyMode = LazyMode;
       ms.MtpChecked = MtpAvailable && MtpChecked;
       ms.DraftMax = DraftMax;
       ms.DraftMin = DraftMin;

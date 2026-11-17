@@ -222,6 +222,13 @@ namespace LlmScanHelper.ViewModels
         else
           Flash = "auto";
 
+        // Способ загрузки / ленивое чтение (D1, по-модельно, Q4). "" в профиле = не задано
+        // (нейтральный дефолт): не обнуляем текущее VM-значение — инвариант CONTEXT §5.3.
+        if (!string.IsNullOrEmpty(ms.LoadMode))
+          LoadMode = ms.LoadMode;
+        if (!string.IsNullOrEmpty(ms.LazyMode))
+          LazyMode = ms.LazyMode;
+
         ManualNglMax = Math.Max(1, g.BlockCount + 8);
         if (ManualNgl > ManualNglMax)
           ManualNgl = ManualNglMax; // хранимое значение клампим, но не сбрасываем

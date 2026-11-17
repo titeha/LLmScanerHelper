@@ -17,6 +17,10 @@ namespace LlmScanHelper.Models.Command
     public const string Alias = "--alias";
     /// <summary>Путь к мультимодальному проектору.</summary>
     public const string Mmproj = "--mmproj";
+    /// <summary>Способ загрузки весов {auto,none,mmap,mlock,mmap+mlock,dio} (`common/arg.cpp:2642-2660`).</summary>
+    public const string LoadMode = "--load-mode";
+    /// <summary>Ленивое чтение крупных тензоров {on,auto,off}, требует mmap (`common/arg.cpp:2661-2673`).</summary>
+    public const string LazyMode = "--lazy-mode";
     /// <summary>Адрес прослушивания.</summary>
     public const string Host = "--host";
     /// <summary>Порт прослушивания (default: 8080).</summary>

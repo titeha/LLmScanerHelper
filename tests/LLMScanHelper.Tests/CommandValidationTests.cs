@@ -43,8 +43,8 @@ public class CommandValidationTests
   [Fact]
   public void Catalog_CountAndContainsAllRules()
   {
-    Assert.Equal(19, CommandValidation.All.Count());
-    Assert.Equal(19, CommandValidation.Catalog.Count);
+    Assert.Equal(20, CommandValidation.All.Count());
+    Assert.Equal(20, CommandValidation.Catalog.Count);
     foreach (string id in CommandValidation.All)
       Assert.True(CommandValidation.Catalog.ContainsKey(id), $"каталог не содержит {id}");
   }
@@ -69,6 +69,7 @@ public class CommandValidationTests
   [InlineData(CommandValidation.ReasoningEffortInvalidValue, ValidationSeverity.Error)]
   [InlineData(CommandValidation.ReasonPreserveUnconfirmed, ValidationSeverity.Warning)]
   [InlineData(CommandValidation.KvUnifiedOffWithManySlots, ValidationSeverity.Info)]
+  [InlineData(CommandValidation.LoadModeNotAllowed, ValidationSeverity.Error)]
   public void Catalog_SeverityMatchesSpecification(string ruleId, ValidationSeverity expected)
     => Assert.Equal(expected, CommandValidation.Catalog[ruleId].Severity);
 
@@ -434,6 +435,43 @@ public class CommandValidationTests
 
     Assert.NotNull(m);
     Assert.Equal("--spec-draft-type-k", m!.Parameter);
+  }
+
+  // ==================== 12. LoadModeNotAllowed (Error) ================================
+
+  [Theory]
+  [InlineData("auto")]
+  [InlineData("none")]
+  [InlineData("mmap")]
+  [InlineData("mlock")]
+  [InlineData("mmap+mlock")]
+  [InlineData("dio")]
+  public void LoadModeNotAllowed_AllowedValues_NoFinding(string value)
+  {
+    var p = new LlamaServerParams { LoadMode = value };
+    Assert.False(Has(Validate(p, Gguf()), CommandValidation.LoadModeNotAllowed));
+  }
+
+  [Theory]
+  [InlineData("f42")]
+  [InlineData("FAT32")]
+  [InlineData("auto ")]
+  public void LoadModeNotAllowed_DisallowedValues_FiresError(string value)
+  {
+    var p = new LlamaServerParams { LoadMode = value };
+    var m = Find(Validate(p, Gguf()), CommandValidation.LoadModeNotAllowed);
+
+    Assert.NotNull(m);
+    Assert.Equal(ValidationSeverity.Error, m!.Severity);
+    Assert.Equal("--load-mode", m.Parameter);
+  }
+
+  [Fact]
+  public void LoadModeNotAllowed_EmptyString_NoFinding()
+  {
+    // "" = нейтральный дефолт (не эмитируется) → валидация не срабатывает.
+    var p = new LlamaServerParams { LoadMode = "" };
+    Assert.False(Has(Validate(p, Gguf()), CommandValidation.LoadModeNotAllowed));
   }
 
   // ==================== 10. MtpWithoutMtp (Warning) ====================================

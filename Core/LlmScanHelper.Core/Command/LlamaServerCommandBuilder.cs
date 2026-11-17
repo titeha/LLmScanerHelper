@@ -70,6 +70,13 @@ public static class LlamaServerCommandBuilder
     if (!string.IsNullOrWhiteSpace(devices))
       sb.Append(" --device ").Append(devices);
 
+    // ── Загрузка модели (по-модельно, Q4): --load-mode / --lazy-mode, только при непустом.
+    // Нейтральный дефолт "" не эмитируется (CONTEXT §5.3: строка baseline не меняется).
+    if (!string.IsNullOrEmpty(p.LoadMode))
+      sb.Append(" ").Append(ServerFlags.LoadMode).Append(' ').Append(p.LoadMode);
+    if (!string.IsNullOrEmpty(p.LazyMode))
+      sb.Append(" ").Append(ServerFlags.LazyMode).Append(' ').Append(p.LazyMode);
+
     if (p.ModeIndex == 0)
     {
       // AUTO: НЕ задаём точный -ngl и НЕ задаём --tensor-split.
