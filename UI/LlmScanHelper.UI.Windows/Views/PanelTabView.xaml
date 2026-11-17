@@ -721,6 +721,40 @@
                           <ComboBoxItem Tag="{x:Static lsc:TriStateFlag.Off}" Content="выкл" />
                         </ComboBox>
                       </StackPanel>
+                      <!-- D3: кэш MoE-экспертов в CPU (moe-cache-mib). 0/пусто — без кэша. -->
+                      <StackPanel Style="{StaticResource Row}">
+                        <TextBlock Text="MoE-кэш (MiB):"
+                                   Style="{StaticResource Lbl}"
+                                   MinWidth="150" />
+                        <mah:NumericUpDown Width="100"
+                                           Minimum="0"
+                                           Value="{Binding MoeCacheMiB}"
+                                           ToolTip="{x:Static t:ToolTips.MoeCacheMiB}" />
+                      </StackPanel>
+                      <!-- D3: распределение MoE-экспертов по CPU (auto/all/first-N). -->
+                      <StackPanel Style="{StaticResource Row}">
+                        <TextBlock Text="Эксперты в CPU:"
+                                   Style="{StaticResource Lbl}"
+                                   MinWidth="150" />
+                        <ComboBox Width="200"
+                                  SelectedIndex="{Binding MoeCoeMode}"
+                                  ToolTip="{x:Static t:ToolTips.CpuMoe}">
+                          <ComboBoxItem Content="авто" />
+                          <ComboBoxItem Content="все" />
+                          <ComboBoxItem Content="первые N" />
+                        </ComboBox>
+                      </StackPanel>
+                      <!-- D3: число слоёв для «первые N» (n-cpu-moe). Видно только в этом режиме. -->
+                      <StackPanel Style="{StaticResource Row}">
+                        <TextBlock Text="Первые N (CPU):"
+                                   Style="{StaticResource Lbl}"
+                                   MinWidth="150" />
+                        <mah:NumericUpDown Width="100"
+                                           Minimum="0"
+                                           IsEnabled="{Binding IsMoeFirstNEnabled}"
+                                           Value="{Binding NCpuMoe}"
+                                           ToolTip="{x:Static t:ToolTips.NCpuMoe}" />
+                      </StackPanel>
                     </StackPanel>
                   </Expander>
 

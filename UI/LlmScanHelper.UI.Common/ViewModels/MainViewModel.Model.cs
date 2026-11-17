@@ -112,6 +112,37 @@ namespace LlmScanHelper.ViewModels
       set { if (Set(ref _ncpuMoe, value)) SaveSoon(); }
     }
 
+    // D3: координация UI-комбо «Эксперты в CPU» (3 состояния) → CpuMoe + NCpuMoe. Это UI-координация:
+    //   0 = авто → CpuMoe=false, NCpuMoe=null (ничего не эмитируется);
+    //   1 = все  → CpuMoe=true, NCpuMoe=null (--cpu-moe);
+    //   2 = первые N → CpuMoe=true, NCpuMoe=NCpuMoe (--cpu-moe --n-cpu-moe N).
+    // В профиль модели сериализуется только CpuMoe/NCpuMoe (см. ModelSettings), это свойство — нет.
+    private int _moeCoeMode = 0;
+    public int MoeCoeMode
+    {
+      get => _moeCoeMode;
+      set
+      {
+        if (_moeCoeMode == value) return;
+        _moeCoeMode = value;
+        switch (value)
+        {
+          case 1: NCpuMoe = null; CpuMoe = true; break;   // все
+          case 2: CpuMoe = true; break;                    // первые N (число — из NCpuMoe)
+          default: NCpuMoe = null; CpuMoe = false; break;  // авто
+        }
+        Set(ref _isMoeFirstNEnabled, value == 2);
+      }
+    }
+    // UI: поле N активно только в режиме «первые N» (MoeCoeMode == 2). Производное, по-модельно не
+    // хранится — только для включения числового поля N в интерфейсе.
+    private bool _isMoeFirstNEnabled;
+    public bool IsMoeFirstNEnabled
+    {
+      get => _isMoeFirstNEnabled;
+      set => Set(ref _isMoeFirstNEnabled, value);
+    }
+
     // Effort: строка (серверный список или произвольное значение). Пусто = не задан.
     private string _reasoningEffort = "";
     public string ReasoningEffort
@@ -295,6 +326,9 @@ namespace LlmScanHelper.ViewModels
         _moeCacheMiB = ms.MoeCacheMiB;
         _cpuMoe = ms.CpuMoe;
         _ncpuMoe = ms.NCpuMoe;
+        // UI-координация комбо «эксперты в CPU» — через backing-поле (без SaveSoon при загрузке).
+        _moeCoeMode = ms.NCpuMoe is { } && ms.CpuMoe ? 2 : ms.CpuMoe ? 1 : 0;
+        _isMoeFirstNEnabled = _moeCoeMode == 2;
         _reasoningEffort = string.IsNullOrWhiteSpace(ms.ReasoningEffort) ? "" : ms.ReasoningEffort;
 
         ReasoningMode = ReasoningModeOptions.Contains(ms.ReasoningMode)

@@ -130,6 +130,16 @@ namespace LlmScanHelper.Texts
     public const string CacheIdleSlots =
       "--cache-idle-slots / --no-cache-idle-slots: сохранять свободные (idle) слоты в prompt cache при новой задаче и очищать их при использовании unified KV.\n" +
       "Кэш idle-слотов — это RAM-backed буфер (требует --cache-ram); отличается и от активного GPU KV-кэша, и от обычного prompt cache. Дефолт: enabled.";
+
+    public const string MoeCacheMiB =
+      "--moe-cache-mib N: размер кэша в MiB для MoE-экспертов, удерживаемых на CPU (gpu_cache_size в CPU).\n" +
+      "Оптимальный компромисс для MoE-моделей: часть весов экспертов на CPU, но с кэшом для скорости. 0 (или поле не заполнено) — без кэша; отрицательное значение — ошибка. Требует включения MoE в CPU («Эксперты в CPU»). common/arg.cpp:2728-2736.";
+    public const string CpuMoe =
+      "Эксперты в CPU: как распределить MoE-эксперты между GPU и CPU.\n" +
+      "«Авто» — всё по умолчанию (эксперты на GPU, кэш не задаётся); «Все» — все MoE-эксперты на CPU (--cpu-moe); «Первые N» — только первые N слоёв MoE на CPU (--n-cpu-moe N).\n" +
+      "Включение MoE в CPU отключает pipeline parallelism (llama-context.cpp) и отключает --fit: приложение предупредит, но не упадёт. common/arg.cpp:2711-2719.";
+    public const string NCpuMoe =
+      "«Первые N» (выбор в комбо «Эксперты в CPU»): только первые N слоёв MoE-экспертов удерживаются на CPU (--n-cpu-moe N), остальные — на GPU. N — неотрицательное число слоёв; в сочетании с --moe-cache-mib кэшится именно CPU-часть экспертов. common/arg.cpp:2718-2719.";
     public const string CtxCheckpoints =
       "--ctx-checkpoints / --swa-checkpoints N: максимум контекстных чекпоинтов на один слот.\n" +
       "Дефолт сервера: 32.";
