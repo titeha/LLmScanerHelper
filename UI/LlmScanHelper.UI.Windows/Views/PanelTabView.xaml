@@ -678,7 +678,7 @@
                     </StackPanel>
                   </Expander>
 
-                  <Expander Header="Дополнительно (--kv-unoffload / --cache-ram)"
+                  <Expander Header="Дополнительно (--kv-unoffload / --op-offload / --cache-ram)"
                             IsExpanded="True"
                             Margin="0,6,0,0">
                     <StackPanel>
@@ -706,6 +706,20 @@
                                            Maximum="1024"
                                            Value="{Binding CacheRam}"
                                            ToolTip="{x:Static t:ToolTips.CacheRam}" />
+                      </StackPanel>
+                      <!-- Op offload: выгрузка хост-тензоров (эмбеддинги/output_norm) на GPU (tri-state). -->
+                      <StackPanel Style="{StaticResource Row}">
+                        <TextBlock Text="--op-offload:"
+                                   Style="{StaticResource Lbl}"
+                                   MinWidth="150" />
+                        <ComboBox Width="200"
+                                  SelectedValue="{Binding OpOffload}"
+                                  SelectedValuePath="Tag"
+                                  ToolTip="{x:Static t:ToolTips.OpOffload}">
+                          <ComboBoxItem Tag="{x:Static lsc:TriStateFlag.Default}" Content="по умолчанию" />
+                          <ComboBoxItem Tag="{x:Static lsc:TriStateFlag.On}" Content="вкл" />
+                          <ComboBoxItem Tag="{x:Static lsc:TriStateFlag.Off}" Content="выкл" />
+                        </ComboBox>
                       </StackPanel>
                     </StackPanel>
                   </Expander>

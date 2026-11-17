@@ -120,6 +120,10 @@ namespace LlmScanHelper.Texts
     public const string KvOffload =
       "--kv-offload: выгрузка KV-кэш'а на CPU (RAM), когда не хватает VRAM.\n" +
       "Отдельно от выгрузки весов на GPU — держит в оперативе именно KV-кэш, а не веса модели. Дефолт: enabled.";
+    public const string OpOffload =
+      "--op-offload / --no-op-offload: выгрузка хост-операций (эмбеддинги, output_norm) на GPU.\n" +
+      "По умолчанию хостовые операции выполняются GPU-бэкендом; «по умолчанию» — не менять (сервер сам включает).\n" +
+      "Выключение переводит их обратно на CPU. Отдельно от выгрузки KV-кэша. common/arg.cpp:2908-2914.";
     public const string CacheRam =
       "--cache-ram N: максимальный размер кэш-буфера в MiB в RAM (backed cache), НЕ активный GPU KV-кэш.\n" +
       "Отдельный RAM-буфер для кэширования — не путать с активным KV-кэшем на GPU и с prompt cache. Дефолт 8192 MiB; -1 = без лимита; 0 = отключить.";
