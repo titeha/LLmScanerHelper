@@ -81,6 +81,15 @@ namespace LlmScanHelper.ViewModels
       set { if (Set(ref _reasoningPreserve, value)) SaveSoon(); }
     }
 
+    // D2: выгрузка хост-тензоров (эмбеддинги/output_norm) на GPU. Tri-state (Default/On/Off),
+    // по-модельно. Unknown-подобных состояний нет — Default/On/Off прямо эмитятся билдером.
+    private TriStateFlag _opOffload = TriStateFlag.Default;
+    public TriStateFlag OpOffload
+    {
+      get => _opOffload;
+      set { if (Set(ref _opOffload, value)) SaveSoon(); }
+    }
+
     // Effort: строка (серверный список или произвольное значение). Пусто = не задан.
     private string _reasoningEffort = "";
     public string ReasoningEffort
@@ -257,6 +266,8 @@ namespace LlmScanHelper.ViewModels
 
         // Способности preserve/effort — мапим из профиля модели (дефолты нейтральны: Default / "").
         _reasoningPreserve = ms.ReasoningPreserve;
+        // D2: выгрузка хост-тензоров на GPU — tri-state по-модельно из профиля модели.
+        _opOffload = ms.OpOffload;
         _reasoningEffort = string.IsNullOrWhiteSpace(ms.ReasoningEffort) ? "" : ms.ReasoningEffort;
 
         ReasoningMode = ReasoningModeOptions.Contains(ms.ReasoningMode)

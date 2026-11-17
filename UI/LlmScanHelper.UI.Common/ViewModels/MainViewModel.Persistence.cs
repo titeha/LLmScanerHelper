@@ -188,6 +188,8 @@ namespace LlmScanHelper.ViewModels
       // Способности preserve/effort (S9): tri-state и строка усилия, сохраняются по-модельно.
       ms.ReasoningPreserve = ReasoningPreserve;
       ms.ReasoningEffort = ReasoningEffort;
+      // D2: выгрузка хост-тензоров на GPU — tri-state по-модельно в профиль модели.
+      ms.OpOffload = OpOffload;
     }
   }
 }

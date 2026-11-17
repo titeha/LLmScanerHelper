@@ -90,7 +90,7 @@ namespace LlmScanHelper.ViewModels
       FrequencyPenalty = FrequencyPenalty, Seed = Seed,
       MtpAvailable = MtpAvailable, MtpChecked = MtpChecked, DraftMax = DraftMax, DraftMin = DraftMin,
       DraftP = DraftP, DraftK = DraftK, DraftV = DraftV, ExternalMtpHeadPath = ExternalMtpHeadPath,
-      ReasoningMode = ReasoningMode, ReasoningPreserve = ReasoningPreserve, ReasonBudget = ReasonBudget,
+      ReasoningMode = ReasoningMode, ReasoningPreserve = ReasoningPreserve, OpOffload = OpOffload, ReasonBudget = ReasonBudget,
       ReasonBudgetMessage = ReasonBudgetMessage,
       ContextConfig = BuildContextConfig(),
       Gpus = _gpus, ReserveComputeGiB = ReserveComputeGiB, ReserveDesktopGiB = ReserveDesktopGiB,

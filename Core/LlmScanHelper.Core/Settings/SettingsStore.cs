@@ -134,6 +134,10 @@ namespace LlmScanHelper.Models.Settings
     public int? CacheRamMiB { get; set; }
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public TriStateFlag CacheIdleSlots { get; set; } = TriStateFlag.Default;
+    // D2: выгрузка хост-тензоров (эмбеддинги/output_norm) на GPU. По-модельно.
+    // Default → не эмитировать (дефолт llama.cpp — включён); On/Off → явно передать.
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public TriStateFlag OpOffload { get; set; } = TriStateFlag.Default;
 
     // Нагрузка под модель (один набор на всё приложение → по-модельно).
     public int Batch { get; set; } = AppDefaults.DefaultBatch;
