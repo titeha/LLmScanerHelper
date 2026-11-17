@@ -190,6 +190,11 @@ namespace LlmScanHelper.ViewModels
       ms.ReasoningEffort = ReasoningEffort;
       // D2: выгрузка хост-тензоров на GPU — tri-state по-модельно в профиль модели.
       ms.OpOffload = OpOffload;
+
+      // D3: кэш MoE-экспертов в CPU — по-модельно в профиль модели (нейтральные дефолты).
+      ms.MoeCacheMiB = MoeCacheMiB;
+      ms.CpuMoe = CpuMoe;
+      ms.NCpuMoe = NCpuMoe;
     }
   }
 }

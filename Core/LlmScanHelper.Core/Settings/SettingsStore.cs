@@ -139,6 +139,12 @@ namespace LlmScanHelper.Models.Settings
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public TriStateFlag OpOffload { get; set; } = TriStateFlag.Default;
 
+    // D3: кэш MoE-экспертов в CPU (--moe-cache-mib / --cpu-moe / --n-cpu-moe). По-модельно.
+    // Нейтральные дефолты (null / false) не эмитируются билдером — строка нового профиля не меняется.
+    public int? MoeCacheMiB { get; set; }
+    public bool CpuMoe { get; set; }
+    public int? NCpuMoe { get; set; }
+
     // Нагрузка под модель (один набор на всё приложение → по-модельно).
     public int Batch { get; set; } = AppDefaults.DefaultBatch;
     public int UBatch { get; set; } = AppDefaults.DefaultUBatch;

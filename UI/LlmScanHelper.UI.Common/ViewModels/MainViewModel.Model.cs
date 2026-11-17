@@ -90,6 +90,28 @@ namespace LlmScanHelper.ViewModels
       set { if (Set(ref _opOffload, value)) SaveSoon(); }
     }
 
+    // D3: кэш MoE-экспертов в CPU (--moe-cache-mib / --cpu-moe / --n-cpu-moe). По-модельно.
+    // Нейтральные дефолты (null / false) → эмиссия «ничего» (см. builder). SaveSoon — отложенное
+    // сохранение в профиль модели.
+    private int? _moeCacheMiB;
+    public int? MoeCacheMiB
+    {
+      get => _moeCacheMiB;
+      set { if (Set(ref _moeCacheMiB, value)) SaveSoon(); }
+    }
+    private bool _cpuMoe;
+    public bool CpuMoe
+    {
+      get => _cpuMoe;
+      set { if (Set(ref _cpuMoe, value)) SaveSoon(); }
+    }
+    private int? _ncpuMoe;
+    public int? NCpuMoe
+    {
+      get => _ncpuMoe;
+      set { if (Set(ref _ncpuMoe, value)) SaveSoon(); }
+    }
+
     // Effort: строка (серверный список или произвольное значение). Пусто = не задан.
     private string _reasoningEffort = "";
     public string ReasoningEffort
@@ -268,6 +290,11 @@ namespace LlmScanHelper.ViewModels
         _reasoningPreserve = ms.ReasoningPreserve;
         // D2: выгрузка хост-тензоров на GPU — tri-state по-модельно из профиля модели.
         _opOffload = ms.OpOffload;
+
+        // D3: кэш MoE-экспертов в CPU — по-модельно из профиля модели (нейтральные дефолты).
+        _moeCacheMiB = ms.MoeCacheMiB;
+        _cpuMoe = ms.CpuMoe;
+        _ncpuMoe = ms.NCpuMoe;
         _reasoningEffort = string.IsNullOrWhiteSpace(ms.ReasoningEffort) ? "" : ms.ReasoningEffort;
 
         ReasoningMode = ReasoningModeOptions.Contains(ms.ReasoningMode)
