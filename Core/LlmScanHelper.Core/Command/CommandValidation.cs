@@ -49,6 +49,9 @@ public static class CommandValidation
   public const string KvUnifiedOffWithManySlots = "KvUnifiedOffWithManySlots";
   public const string MoeCacheNegative = "MoeCacheNegative";
   public const string FitDisabledByOverrides = "FitDisabledByOverrides";
+  public const string RopeScalingNotAllowed = "RopeScalingNotAllowed";
+  public const string RopeScaleWithoutCtx = "RopeScaleWithoutCtx";
+  public const string RopeScaleWithScalingNone = "RopeScaleWithScalingNone";
 
   /// <summary>Все идентификаторы правил (для тестов и будущего UI).</summary>
   public static IReadOnlyCollection<string> All { get; } = new[]
@@ -60,6 +63,7 @@ public static class CommandValidation
     InvalidTensorSplit, ReasoningEffortUnsupported, ReasoningEffortUnknownList,
     ReasoningEffortInvalidValue, ReasonPreserveUnconfirmed, KvUnifiedOffWithManySlots,
     MoeCacheNegative, FitDisabledByOverrides,
+    RopeScalingNotAllowed, RopeScaleWithoutCtx, RopeScaleWithScalingNone,
   };
 
   /// <summary>
@@ -90,6 +94,9 @@ public static class CommandValidation
       [KvUnifiedOffWithManySlots] = (ValidationSeverity.Info, "unified KV выключен при >1 слоте (пул делится)"),
       [MoeCacheNegative] = (ValidationSeverity.Error, "--moe-cache-mib < 0 (сервер бросает при разборе аргумента)"),
       [FitDisabledByOverrides] = (ValidationSeverity.Warning, "cpu-moe / n-cpu-moe — пользовательские overrides раскладки: --fit не применится"),
+      [RopeScalingNotAllowed] = (ValidationSeverity.Error, "тип RoPE вне {none,linear,yarn} (сервер бросает invalid_argument)"),
+      [RopeScaleWithoutCtx] = (ValidationSeverity.Warning, "--rope-scale > 1 без подъёма -c выше orig-ctx: эффекта нет"),
+      [RopeScaleWithScalingNone] = (ValidationSeverity.Warning, "--rope-scaling none + --rope-scale: сервер принудительно вернёт freq_scale 1.0"),
     };
 
   // ── Вход: валидация разрешённого конфига. Порядок проверки фиксирован (детерминизм) ──
@@ -115,6 +122,7 @@ public static class CommandValidation
     RuleReasoning(p, g, ctx, result);        // ReasoningEffort* / ReasonPreserve (S3: см. отчёт)
     RuleKvUnifiedOff(p, g, ctx, result);     // KvUnifiedOffWithManySlots
     RuleMoeCache(p, g, ctx, result);         // MoeCacheNegative / FitDisabledByOverrides
+    RuleRope(p, g, ctx, result);             // RopeScalingNotAllowed / RopeScaleWithoutCtx / RopeScaleWithScalingNone
     return result;
   }
 
@@ -324,6 +332,42 @@ public static class CommandValidation
     if (p.CpuMoe == true || p.NCpuMoe is { })
       out_.Add(new(ValidationSeverity.Warning, FitDisabledByOverrides,
         "--fit не применится: заданы пользовательские overrides раскладки (cpu-moe / n-cpu-moe). Авто-подбор -ngl/контекста отключён (кэш MoE в CPU отключает pipeline parallelism). Уберите overrides или переключитесь на ручной -ngl в MANUAL.", "--cpu-moe"));
+  }
+
+  /// <summary>Серверный набор типов масштабирование RoPE (help --rope-scaling): none, linear, yarn.</summary>
+  internal static IReadOnlySet<string> RopeScalingAllowed { get; } =
+    new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "none", "linear", "yarn" };
+
+  /// <summary>Чистое правило: тип масштабирование из допустимого набора (none/linear/yarn).</summary>
+  internal static bool RopeScalingAllowedValue(string type) => RopeScalingAllowed.Contains(type);
+
+  /// <summary>RopeScaleWithoutCtx: scale > 1, но -c не поднят выше orig-ctx (Context < scale × orig-ctx).
+  ///  --rope-scale меняет только частоты RoPE; дополнительные токены появятся лишь при поднятом -c.</summary>
+  internal static bool RopeScaleWithoutCtxWarning(double scale, int context, int yarnOrigCtx)
+    => scale > 1 && yarnOrigCtx > 0 && context < scale * yarnOrigCtx;
+
+  /// <summary>RopeScaleWithScalingNone: --rope-scaling none + --rope-scale. Server вернёт freq_scale 1.0.</summary>
+  internal static bool RopeScaleWithScalingNoneWarning(string scaling, double? scale)
+    => string.Equals(scaling, "none", StringComparison.OrdinalIgnoreCase) && scale is { };
+
+  private static string Num(double v) => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+
+  /// <summary>RoPE / YaRN (common/arg.cpp:2285-2348): недопустимый тип (Error), none + масштаб (Warning),
+  ///  масштаб без подъёма -c (Warning). Порядок — после MoeCache, детерминизм сохранён.</summary>
+  private static void RuleRope(LlamaServerParams p, GgufInfo? g, ContextConfig ctx, List<ValidationMessage> out_)
+  {
+    // Нейтральный пустой тип — не валидируем (сервер берёт из GGUF/дефолт linear).
+    if (!string.IsNullOrEmpty(p.RopeScaling) && !RopeScalingAllowedValue(p.RopeScaling))
+      out_.Add(new(ValidationSeverity.Error, RopeScalingNotAllowed,
+        $"Тип масштабирование RoPE ({p.RopeScaling}) не из допустимого набора (none, linear, yarn): сервер отклонит команду (invalid_argument).", "--rope-scaling"));
+
+    if (RopeScaleWithScalingNoneWarning(p.RopeScaling, p.RopeScale))
+      out_.Add(new(ValidationSeverity.Warning, RopeScaleWithScalingNone,
+        $"--rope-scaling none + --rope-scale {Num(p.RopeScale ?? 0)}: сервер принудительно вернёт freq_scale = 1.0 — реального масштабирования не будет. Выберите иной тип (linear/yarn) или уберите --rope-scale.", "--rope-scale"));
+
+    if (RopeScaleWithoutCtxWarning(p.RopeScale ?? 0, p.Context, p.YarnOrigCtx))
+      out_.Add(new(ValidationSeverity.Warning, RopeScaleWithoutCtx,
+        $"--rope-scale {Num(p.RopeScale ?? 0)} без подъёма -c: контекст (-c {p.Context}) ниже scale × orig-ctx ({Num((p.RopeScale ?? 0) * p.YarnOrigCtx)}). --rope-scale меняет только частоты RoPE; дополнительные токены появятся лишь при -c ≈ scale × orig-ctx. Поднимите -c.", "--rope-scale"));
   }
 
   // ── Reasoning-предикаты (чистые, unit-тестируемые; S3: end-to-end после S04/S05/S09) ──

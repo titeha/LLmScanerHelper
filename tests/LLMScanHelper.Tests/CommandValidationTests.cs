@@ -43,8 +43,8 @@ public class CommandValidationTests
   [Fact]
   public void Catalog_CountAndContainsAllRules()
   {
-    Assert.Equal(21, CommandValidation.All.Count());
-    Assert.Equal(21, CommandValidation.Catalog.Count);
+    Assert.Equal(24, CommandValidation.All.Count());
+    Assert.Equal(24, CommandValidation.Catalog.Count);
     foreach (string id in CommandValidation.All)
       Assert.True(CommandValidation.Catalog.ContainsKey(id), $"каталог не содержит {id}");
   }
@@ -71,6 +71,9 @@ public class CommandValidationTests
   [InlineData(CommandValidation.KvUnifiedOffWithManySlots, ValidationSeverity.Info)]
   [InlineData(CommandValidation.MoeCacheNegative, ValidationSeverity.Error)]
   [InlineData(CommandValidation.FitDisabledByOverrides, ValidationSeverity.Warning)]
+  [InlineData(CommandValidation.RopeScalingNotAllowed, ValidationSeverity.Error)]
+  [InlineData(CommandValidation.RopeScaleWithoutCtx, ValidationSeverity.Warning)]
+  [InlineData(CommandValidation.RopeScaleWithScalingNone, ValidationSeverity.Warning)]
   public void Catalog_SeverityMatchesSpecification(string ruleId, ValidationSeverity expected)
     => Assert.Equal(expected, CommandValidation.Catalog[ruleId].Severity);
 
@@ -829,6 +832,94 @@ public class CommandValidationTests
       s.StartsWith("Лимит контекста на слот", StringComparison.Ordinal) ||
       s.StartsWith("AUTO (--fit on) + split-mode tensor", StringComparison.Ordinal) ||
       s.StartsWith("Тип KV", StringComparison.Ordinal));
+  }
+
+  // ==================== 20-22. RoPE / YaRN =============================================
+
+  [Fact]
+  public void RopeScalingNotAllowed_InvalidType_FiresError()
+  {
+    var p = new LlamaServerParams { RopeScaling = "foo" };
+    var msgs = Validate(p, Gguf());
+    Assert.True(Has(msgs, CommandValidation.RopeScalingNotAllowed));
+    Assert.Equal(ValidationSeverity.Error, Find(msgs, CommandValidation.RopeScalingNotAllowed).Severity);
+  }
+
+  [Theory]
+  [InlineData("none")]
+  [InlineData("linear")]
+  [InlineData("yarn")]
+  public void RopeScalingAllowed_TypesDoNotFire(string type)
+  {
+    var p = new LlamaServerParams { RopeScaling = type };
+    Assert.False(Has(Validate(p, Gguf()), CommandValidation.RopeScalingNotAllowed));
+  }
+
+  [Fact]
+  public void RopeScaleWithScalingNone_FiresWarning()
+  {
+    var p = new LlamaServerParams { RopeScaling = "none", RopeScale = 2.0 };
+    var msgs = Validate(p, Gguf());
+    Assert.True(Has(msgs, CommandValidation.RopeScaleWithScalingNone));
+    Assert.Equal(ValidationSeverity.Warning, Find(msgs, CommandValidation.RopeScaleWithScalingNone).Severity);
+  }
+
+  [Fact]
+  public void RopeScaleWithScalingNone_NoScale_DoesNotFire()
+  {
+    var p = new LlamaServerParams { RopeScaling = "none" };
+    Assert.False(Has(Validate(p, Gguf()), CommandValidation.RopeScaleWithScalingNone));
+  }
+
+  [Fact]
+  public void RopeScaleWithoutCtx_FiresWarning()
+  {
+    // scale 2 × orig-ctx 32768 = 65536 > Context 32768 → эффекта нет.
+    var p = new LlamaServerParams { RopeScale = 2.0, YarnOrigCtx = 32768, Context = 32768 };
+    var msgs = Validate(p, Gguf());
+    Assert.True(Has(msgs, CommandValidation.RopeScaleWithoutCtx));
+    Assert.Equal(ValidationSeverity.Warning, Find(msgs, CommandValidation.RopeScaleWithoutCtx).Severity);
+  }
+
+  [Fact]
+  public void RopeScaleWithoutCtx_CtxRaised_DoesNotFire()
+  {
+    // -c поднят выше scale × orig-ctx → предупреждение не срабатывает.
+    var p = new LlamaServerParams { RopeScale = 2.0, YarnOrigCtx = 32768, Context = 131072 };
+    Assert.False(Has(Validate(p, Gguf()), CommandValidation.RopeScaleWithoutCtx));
+  }
+
+  [Fact]
+  public void RopeScaleWithoutCtx_ScaleOne_DoesNotFire()
+  {
+    var p = new LlamaServerParams { RopeScale = 1.0, YarnOrigCtx = 32768, Context = 4096 };
+    Assert.False(Has(Validate(p, Gguf()), CommandValidation.RopeScaleWithoutCtx));
+  }
+
+  [Fact]
+  public void RopeScaleWithoutCtx_NoOrigCtx_DoesNotFire()
+  {
+    // orig-ctx не задан (0) → нечего сравнивать, предупреждение не даём.
+    var p = new LlamaServerParams { RopeScale = 4.0, YarnOrigCtx = 0, Context = 4096 };
+    Assert.False(Has(Validate(p, Gguf()), CommandValidation.RopeScaleWithoutCtx));
+  }
+
+  [Fact]
+  public void RopeScaleWithoutCtx_ContextZero_FiresWarning()
+  {
+    // -c = 0 (из модели) < scale × orig-ctx → эффект сомнителен.
+    var p = new LlamaServerParams { RopeScale = 2.0, YarnOrigCtx = 32768, Context = 0 };
+    Assert.True(Has(Validate(p, Gguf()), CommandValidation.RopeScaleWithoutCtx));
+  }
+
+  [Fact]
+  public void Validation_DefaultParams_NoRopeMessages()
+  {
+    var p = new LlamaServerParams();
+    var msgs = Validate(p, Gguf());
+    Assert.False(Has(msgs, CommandValidation.RopeScalingNotAllowed));
+    Assert.False(Has(msgs, CommandValidation.RopeScaleWithScalingNone));
+    Assert.False(Has(msgs, CommandValidation.RopeScaleWithoutCtx));
   }
 
 // __S03_PART2__
