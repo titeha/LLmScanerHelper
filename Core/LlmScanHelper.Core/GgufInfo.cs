@@ -38,6 +38,16 @@ namespace LlmScanHelper.Models
     public string Arch { get; set; } = "llama";
     public int BlockCount { get; set; }
     public long ContextLength { get; set; }
+
+    // D5: «что заявлено в GGUF» для RoPE/YaRN (llama-arch.cpp:370-378).
+    //   Ключи: {arch}.rope.scaling.type, {arch}.rope.scaling.original_context_length,
+    //   {arch}.rope.freq_base. Нейтральные дефолты: null (ключ отсутствует) / 0 (число нечитаемо)
+    //   — значит «в GGUF не заявлено», а сервер подставит линейный RoPE / freq_base 1e7 / ctx из
+    //   context_length. DTO остаётся settable для тестов (как ContextLength).
+    public string? RopeScalingType { get; set; }        // тип масштабирования (none/linear/yarn), null = нет в GGUF
+    public long? RopeOrigCtx { get; set; }              // original_context_length, null = нет в GGUF
+    public double RopeFreqBase { get; set; }            // rope.freq_base, 0 = нет в GGUF
+
     public long KvHeads { get; set; }
     public long HeadDim { get; set; }
     public long EmbdSize { get; set; }
@@ -125,6 +135,19 @@ namespace LlmScanHelper.Models
       g.Arch = meta.GetString("general.architecture") ?? "llama";
       g.BlockCount = (int)meta.GetInt64(g.Arch + ".block_count");
       g.ContextLength = meta.GetInt64(g.Arch + ".context_length", 32768);
+
+      // D5: «что заявлено в GGUF» для RoPE/YaRN (llama-arch.cpp:370-378).
+      //   Ключи namespaced архитектурой ({arch}....). Нейтральные дефолты: null (ключ нет)
+      //   / 0 (число нечитаемо) — значит «в GGUF не заявлено».
+      //   - scaling.type — строка → GetString (null, если ключа нет).
+      //   - original_context_length — int64 → TryGet (GetString вернул бы null даже для
+      //     присутствующего числа, т.к. значение лежит не как строка).
+      //   - freq_base — double → GetNumber (0, если ключа нет).
+      g.RopeScalingType = meta.GetString(g.Arch + ".rope.scaling.type");
+      var origCtx = meta.TryGet(g.Arch + ".rope.scaling.original_context_length", out var origCtxRaw)
+        && origCtxRaw is long origCtxLong ? (long?)origCtxLong : null;
+      g.RopeOrigCtx = origCtx;
+      g.RopeFreqBase = meta.GetNumber(g.Arch + ".rope.freq_base", 0);
 
       // D1: реальные ключи — {arch}.attention.head_count[_kv]; legacy {arch}.head_count[_kv]
       // — только как fallback (порядок обязателен). 0/отрицательные значения трактуются как
