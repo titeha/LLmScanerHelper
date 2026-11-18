@@ -27,10 +27,11 @@ public class MainViewModelRopeInfoTests
     public void С_ключами_из_gguf()
     {
         var vm = TestVm.New();
+        const double freq = 2.5;   // произвольное ненулевое значение rope.freq_base для проверки форматирования
         vm.RefreshModelInfoForTest(new GgufInfo
         {
             Arch = "qwen35", BlockCount = 32, ContextLength = 262144,
-            RopeScalingType = "yarn", RopeOrigCtx = 123456, RopeFreqBase = 2.5,
+            RopeScalingType = "yarn", RopeOrigCtx = 123456, RopeFreqBase = freq,
         }, "m.gguf");
 
         Assert.Equal("RoPE: scaling=yarn, orig_ctx=123456, freq_base=2.5", vm.InfoRope);

@@ -909,39 +909,39 @@
                     <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding InfoRope}" TextWrapping="Wrap" />
 
                     <!-- GGUF (размер + не учтённые байты) -->
-                    <TextBlock Grid.Row="3" Grid.Column="0" Text="GGUF:" FontWeight="SemiBold" />
-                    <StackPanel Grid.Row="3" Grid.Column="1">
+                    <TextBlock Grid.Row="4" Grid.Column="0" Text="GGUF:" FontWeight="SemiBold" />
+                    <StackPanel Grid.Row="4" Grid.Column="1">
                       <TextBlock Text="{Binding InfoFileSize}" />
                       <TextBlock Text="{Binding InfoUnaccounted}" Foreground="DarkOrange" TextWrapping="Wrap" />
                     </StackPanel>
 
                     <!-- MTP -->
-                    <TextBlock Grid.Row="4" Grid.Column="0" Text="MTP:" FontWeight="SemiBold" ToolTip="{x:Static t:ToolTips.MtpInfoRow}" />
-                    <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding InfoMtp}" TextWrapping="Wrap" ToolTip="{x:Static t:ToolTips.MtpInfoRow}" />
+                    <TextBlock Grid.Row="5" Grid.Column="0" Text="MTP:" FontWeight="SemiBold" ToolTip="{x:Static t:ToolTips.MtpInfoRow}" />
+                    <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding InfoMtp}" TextWrapping="Wrap" ToolTip="{x:Static t:ToolTips.MtpInfoRow}" />
 
                     <!-- Мультимодальность -->
-                    <TextBlock Grid.Row="5" Grid.Column="0" Text="Мультимодальность:" FontWeight="SemiBold" ToolTip="{x:Static t:ToolTips.MultimodalRow}" />
-                    <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding InfoMultimodal}" ToolTip="{x:Static t:ToolTips.MultimodalRow}" />
+                    <TextBlock Grid.Row="6" Grid.Column="0" Text="Мультимодальность:" FontWeight="SemiBold" ToolTip="{x:Static t:ToolTips.MultimodalRow}" />
+                    <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding InfoMultimodal}" ToolTip="{x:Static t:ToolTips.MultimodalRow}" />
 
                     <!-- Рассуждения -->
-                    <TextBlock Grid.Row="6" Grid.Column="0" Text="Рассуждения:" FontWeight="SemiBold" ToolTip="{x:Static t:ToolTips.ReasoningRow}" />
-                    <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding InfoReasoning}" ToolTip="{x:Static t:ToolTips.ReasoningRow}" />
+                    <TextBlock Grid.Row="7" Grid.Column="0" Text="Рассуждения:" FontWeight="SemiBold" ToolTip="{x:Static t:ToolTips.ReasoningRow}" />
+                    <TextBlock Grid.Row="7" Grid.Column="1" Text="{Binding InfoReasoning}" ToolTip="{x:Static t:ToolTips.ReasoningRow}" />
 
                     <!-- Инструменты -->
-                    <TextBlock Grid.Row="7" Grid.Column="0" Text="Инструменты:" FontWeight="SemiBold" ToolTip="{Binding InfoToolsTooltip}" />
-                    <TextBlock Grid.Row="7" Grid.Column="1" Text="{Binding InfoTools}" ToolTip="{Binding InfoToolsTooltip}" />
+                    <TextBlock Grid.Row="8" Grid.Column="0" Text="Инструменты:" FontWeight="SemiBold" ToolTip="{Binding InfoToolsTooltip}" />
+                    <TextBlock Grid.Row="8" Grid.Column="1" Text="{Binding InfoTools}" ToolTip="{Binding InfoToolsTooltip}" />
 
                     <!-- Файл модели -->
-                    <TextBlock Grid.Row="8" Grid.Column="0" Text="Файл:" FontWeight="SemiBold" />
-                    <TextBlock Grid.Row="8" Grid.Column="1" Text="{Binding InfoFileName}" />
+                    <TextBlock Grid.Row="9" Grid.Column="0" Text="Файл:" FontWeight="SemiBold" />
+                    <TextBlock Grid.Row="9" Grid.Column="1" Text="{Binding InfoFileName}" />
 
                     <!-- Квантование (из Core, не KV-кэш) -->
-                    <TextBlock Grid.Row="9" Grid.Column="0" Text="Квантование:" FontWeight="SemiBold" ToolTip="{x:Static t:ToolTips.QuantizationRow}" />
-                    <TextBlock Grid.Row="9" Grid.Column="1" Text="{Binding InfoQuantization}" ToolTip="{Binding InfoQuantizationTooltip}" />
+                    <TextBlock Grid.Row="10" Grid.Column="0" Text="Квантование:" FontWeight="SemiBold" ToolTip="{x:Static t:ToolTips.QuantizationRow}" />
+                    <TextBlock Grid.Row="10" Grid.Column="1" Text="{Binding InfoQuantization}" ToolTip="{Binding InfoQuantizationTooltip}" />
 
                     <!-- Файлы шарда (одичная / multi-file) -->
-                    <TextBlock Grid.Row="10" Grid.Column="0" Text="Файлы шарда:" FontWeight="SemiBold" ToolTip="{x:Static t:ToolTips.ShardInfoRow}" />
-                    <StackPanel Grid.Row="10" Grid.Column="1">
+                    <TextBlock Grid.Row="11" Grid.Column="0" Text="Файлы шарда:" FontWeight="SemiBold" ToolTip="{x:Static t:ToolTips.ShardInfoRow}" />
+                    <StackPanel Grid.Row="11" Grid.Column="1">
                       <TextBlock Text="{Binding InfoShards}" />
                       <TextBlock Text="{Binding InfoShardWarning}" Foreground="DarkOrange" TextWrapping="Wrap" />
                     </StackPanel>
