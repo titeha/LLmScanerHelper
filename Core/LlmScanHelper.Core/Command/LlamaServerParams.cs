@@ -101,6 +101,21 @@ public sealed record LlamaServerParams
   public bool CpuMoe { get; init; }
   public int? NCpuMoe { get; init; }
 
+  // RoPE / YaRN (common/arg.cpp:2285-2348). По-модельно (в LlamaServerParams.ModelSettings-перенос).
+  // Нейтральные дефолты → «ничего», строка baseline не меняется (инвариант CONTEXT §5.3).
+  //   RopeScaling: "" = не эмитировать (сервер берёт из GGUF/дефолт linear); иное → --rope-scaling <type>.
+  //   RopeScale: null = не эмитировать; иначе --rope-scale N. Если тип не задан (RopeScaling==""),
+  //     подставляется --rope-scaling yarn (иначе --rope-scale при linear/дефолте не даёт YaRN).
+  //   YarnOrigCtx: 0 = не эмитировать; иначе --yarn-orig-ctx N.
+  //   YarnExtFactor/AttnFactor/BetaSlow/BetaFast: null = не эмитировать; иначе --yarn-... <N>.
+  public string RopeScaling { get; init; } = "";
+  public double? RopeScale { get; init; }
+  public int YarnOrigCtx { get; init; }
+  public double? YarnExtFactor { get; init; }
+  public double? YarnAttnFactor { get; init; }
+  public double? YarnBetaSlow { get; init; }
+  public double? YarnBetaFast { get; init; }
+
   public int ReasonBudget { get; init; } = 4096;
   public string ReasonBudgetMessage { get; init; } = AppDefaults.DefaultReasonBudgetMessage;
 

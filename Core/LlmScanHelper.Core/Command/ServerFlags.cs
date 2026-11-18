@@ -84,6 +84,25 @@ namespace LlmScanHelper.Models.Command
     /// <summary>Только первые N слоёв MoE-экспертов в CPU. common/arg.cpp:2718-2719.</summary>
     public const string NCpuMoe = "--n-cpu-moe";
 
+    // ── RoPE / YaRN ────────────────────────────────────────────────────
+    /// <summary>Тип масштабирование RoPE {none,linear,yarn}. common/arg.cpp:2285-2293.
+    /// Без CLI — из GGUF, а если и там нет — linear (src/llama-model.cpp:1571-1574).</summary>
+    public const string RopeScaling = "--rope-scaling";
+    /// <summary>Масштаб RoPE: rope_freq_scale = 1/N («расширяет контекст в N раз»). Не меняет тип.
+    /// common/arg.cpp:2294-2300. При заданном масштабе без явного типа эмитится --rope-scaling yarn.</summary>
+    public const string RopeScale = "--rope-scale";
+    /// <summary>«Истинный» обучающий контекст для YaRN (default: из модели). common/arg.cpp:2316-2321.
+    /// --rope-scale не поднимает -c: токенов больше не станет, пока -c не поднят (-c ≈ N × orig-ctx).</summary>
+    public const string YarnOrigCtx = "--yarn-orig-ctx";
+    /// <summary>Доля экстраполяции для YaRN (0 = вся коррекция интерполяцией). common/arg.cpp:2323-2328.</summary>
+    public const string YarnExtFactor = "--yarn-ext-factor";
+    /// <summary>Масштаб magnitud'а внимания (mscale) для YaRN. common/arg.cpp:2330-2335.</summary>
+    public const string YarnAttnFactor = "--yarn-attn-factor";
+    /// <summary>Граница «медленных» размерностей коррекции YaRN. common/arg.cpp:2337-2342.</summary>
+    public const string YarnBetaSlow = "--yarn-beta-slow";
+    /// <summary>Граница «быстрых» размерностей коррекции YaRN. common/arg.cpp:2344-2348.</summary>
+    public const string YarnBetaFast = "--yarn-beta-fast";
+
     // ── Типы KV-кэша ───────────────────────────────────────────────────
     /// <summary>Тип KV-кэша для K (допустимые значения — KvCacheTypes.Allowed).</summary>
     public const string CacheTypeK = "--cache-type-k";
