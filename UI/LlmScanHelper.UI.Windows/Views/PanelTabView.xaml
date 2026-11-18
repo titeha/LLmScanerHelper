@@ -224,6 +224,81 @@
                       <ComboBoxItem Tag="{x:Static lsc:TriStateFlag.Default}" Content="По умолчанию" />
                     </ComboBox>
                   </StackPanel>
+                  <!-- RoPE / YaRN: тип + масштаб + orig-ctx + 4 продвинутых (common/arg.cpp:2285-2348).
+                       Нейтральные дефолты ("" / null / 0 / -1) → эмиссия «ничего» (строка baseline не меняется). -->
+                  <StackPanel>
+                    <!-- Тип масштабирования RoPE: «по умолчанию» (из GGUF/linear) / none / linear / yarn. -->
+                    <StackPanel Style="{StaticResource Row}">
+                      <TextBlock Text="тип RoPE:"
+                                 Style="{StaticResource Lbl}"
+                                 MinWidth="150"
+                                 VerticalAlignment="Center" />
+                      <ComboBox Width="200"
+                                SelectedValue="{Binding RopeScaling}"
+                                SelectedValuePath="Tag"
+                                ToolTip="{x:Static t:ToolTips.RopeScaling}">
+                        <ComboBoxItem Tag="" Content="по умолчанию" />
+                        <ComboBoxItem Tag="none" Content="none" />
+                        <ComboBoxItem Tag="linear" Content="linear" />
+                        <ComboBoxItem Tag="yarn" Content="yarn" />
+                      </ComboBox>
+                    </StackPanel>
+                    <!-- Масштаб RoPE (rope_freq_scale = 1/N): preset из списка + произольное число. «по умолчанию»/пусто -> null (null). Связываем Text со строковым VM-свойством RopeScaleText (парсинг в сеттере), без конвертера. -->
+                    <StackPanel Style="{StaticResource Row}">
+                      <TextBlock Text="масштаб (×):"
+                                 Style="{StaticResource Lbl}"
+                                 MinWidth="150"
+                                 VerticalAlignment="Center" />
+                      <ComboBox Width="200"
+                                IsEditable="True"
+                                ItemsSource="{Binding RopeScaleOptions}"
+                                Text="{Binding RopeScaleText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                ToolTip="{x:Static t:ToolTips.RopeScale}">
+                      </ComboBox>
+                    </StackPanel>
+                    <!-- Yarn orig ctx: «истинный» обучающий контекст. 0 = из модели. -->
+                    <StackPanel Style="{StaticResource Row}">
+                      <TextBlock Text="yarn orig ctx:"
+                                 Style="{StaticResource Lbl}"
+                                 MinWidth="150"
+                                 VerticalAlignment="Center" />
+                      <mah:NumericUpDown Width="120"
+                                        Minimum="-1"
+                                        Maximum="1048576"
+                                        Interval="1024"
+                                        Value="{Binding YarnOrigCtx}"
+                                        ToolTip="{x:Static t:ToolTips.YarnOrigCtx}" />
+                      <TextBlock Text="токенов (0 = из модели)"
+                                 Style="{StaticResource HintText}"
+                                 Margin="8,0,0,0"
+                                 VerticalAlignment="Center" />
+                    </StackPanel>
+                    <!-- Продвинутые YaRN: свёрнутая группа (по умолчанию свёрнута). -1 = не эмитировать. -->
+                    <StackPanel Style="{StaticResource Row}">
+                      <Expander Header="продвинутые YaRN"
+                                Margin="0"
+                                ToolTip="{x:Static t:ToolTips.YarnAdvanced}">
+                        <StackPanel Margin="8,8,0,0">
+                          <StackPanel Style="{StaticResource Row}">
+                            <TextBlock Text="ext-factor:" Style="{StaticResource Lbl}" />
+                            <mah:NumericUpDown Width="90" Minimum="-8" Maximum="16" Interval="0.05" StringFormat="0.##" Value="{Binding YarnExtFactor}" ToolTip="{x:Static t:ToolTips.YarnExtFactor}" />
+                          </StackPanel>
+                          <StackPanel Style="{StaticResource Row}">
+                            <TextBlock Text="attn-factor:" Style="{StaticResource Lbl}" />
+                            <mah:NumericUpDown Width="90" Minimum="-8" Maximum="16" Interval="0.05" StringFormat="0.##" Value="{Binding YarnAttnFactor}" ToolTip="{x:Static t:ToolTips.YarnAttnFactor}" />
+                          </StackPanel>
+                          <StackPanel Style="{StaticResource Row}">
+                            <TextBlock Text="beta-slow:" Style="{StaticResource Lbl}" />
+                            <mah:NumericUpDown Width="90" Minimum="-8" Maximum="16" Interval="0.05" StringFormat="0.##" Value="{Binding YarnBetaSlow}" ToolTip="{x:Static t:ToolTips.YarnBetaSlow}" />
+                          </StackPanel>
+                          <StackPanel Style="{StaticResource Row}">
+                            <TextBlock Text="beta-fast:" Style="{StaticResource Lbl}" />
+                            <mah:NumericUpDown Width="90" Minimum="-8" Maximum="16" Interval="0.05" StringFormat="0.##" Value="{Binding YarnBetaFast}" ToolTip="{x:Static t:ToolTips.YarnBetaFast}" />
+                          </StackPanel>
+                        </StackPanel>
+                      </Expander>
+                    </StackPanel>
+                  </StackPanel>
                   <!-- KV K / KV V (9 вариантов) / FlashAttn. -->
                   <StackPanel Style="{StaticResource Row}">
                     <TextBlock Text="KV K:"

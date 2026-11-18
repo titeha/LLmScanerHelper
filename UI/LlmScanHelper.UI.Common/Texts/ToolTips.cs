@@ -108,6 +108,29 @@ namespace LlmScanHelper.Texts
       "Включено по умолчанию, если число слотов (-np) равно auto (-1 → сервер ставит 4 слота и включает unified KV).\n" +
       "При включённом unified KV каждый слот может использовать весь пул; при выключенном пул делится между слотами (и округляется до кратного 256*число_слотов). Дефолт: enabled.";
 
+    public const string RopeScaling =
+      "--rope-scaling none|linear|yarn: тип масштабирования RoPE (как обрабатывается частота позиций).\n"
+      + "«по умолчанию» — из GGUF модели; если там нет — linear. none — отключает масштабирование (freq_scale=1).\n"
+      + "yarn — включает YaRN — интерполяцию/экстраполяцию для расширения контекста. common/arg.cpp:2285-2293.";
+    public const string RopeScale =
+      "--rope-scale N (N > 1): масштаб RoPE — rope_freq_scale = 1/N. Расширяет «видимый» контекст в N раз за счет частот.\n"
+      + "ВАЖНО: флаг МЕНЯЕТ только частоты RoPE, а НЕ поднимает -c (размер буфера). Токенов реально не станет, пока -c не поднят\n"
+      + "(ориентир: -c ≈ N × orig-ctx). При заданном масштабез явного типа подставляется --rope-scaling yarn. common/arg.cpp:2294-2300.";
+    public const string YarnOrigCtx =
+      "--yarn-orig-ctx N: «истинный» обучающий контекст модели для YaRN (default: из модели, 0 = из модели).\n"
+      + "Используется сервером для расчета масштаба коррекции YaRN. Задавайте равным реальною контексту, на котором модель обучалась.\n"
+      + "common/arg.cpp:2316-2321.";
+    public const string YarnAdvanced =
+      "Свёрнутая группа продвинутых параметров YaRN (по умолчанию -1 = не эмитировать, берет дефолты сервера).";
+    public const string YarnExtFactor =
+      "--yarn-ext-factor N: доля экстраполяции в коррекции YaRN (default: из модели, -1 = не эмитировать). common/arg.cpp:2323-2328.";
+    public const string YarnAttnFactor =
+      "--yarn-attn-factor N: масштаб фактора внимания в YaRN (mscale; default: из модели, -1 = не эмитировать). common/arg.cpp:2330-2335.";
+    public const string YarnBetaSlow =
+      "--yarn-beta-slow N: «медленная» граница размерностей в YaRN (default: из модели, -1 = не эмитировать). common/arg.cpp:2337-2342.";
+    public const string YarnBetaFast =
+      "--yarn-beta-fast N: «быстрая» граница размерностей в YaRN (default: из модели, -1 = не эмитировать). common/arg.cpp:2344-2348.";
+
     public const string KvK =
       "--cache-type-k: тип квантования K-кэша.\n" +
       "q8_0 — рабочий компромисс; q4_0 экономит память, но на длинном контексте\n" +

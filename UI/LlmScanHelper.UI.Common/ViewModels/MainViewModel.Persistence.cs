@@ -200,10 +200,11 @@ namespace LlmScanHelper.ViewModels
       ms.RopeScaling = RopeScaling;
       ms.RopeScale = RopeScale;
       ms.YarnOrigCtx = YarnOrigCtx;
-      ms.YarnExtFactor = YarnExtFactor;
-      ms.YarnAttnFactor = YarnAttnFactor;
-      ms.YarnBetaSlow = YarnBetaSlow;
-      ms.YarnBetaFast = YarnBetaFast;
+      // Продвинутые: дефолт UI -1 = «не эмитировать» → в профиле null (чистый settings.json).
+      ms.YarnExtFactor = YarnAdvancedToParam(YarnExtFactor);
+      ms.YarnAttnFactor = YarnAdvancedToParam(YarnAttnFactor);
+      ms.YarnBetaSlow = YarnAdvancedToParam(YarnBetaSlow);
+      ms.YarnBetaFast = YarnAdvancedToParam(YarnBetaFast);
     }
   }
 }

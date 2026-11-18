@@ -319,4 +319,24 @@ public class ModelSettingsWiringTests
     Assert.DoesNotContain("--rope-scale", command);
     Assert.DoesNotContain("--yarn-orig-ctx", command);
   }
+
+  [Fact]
+  public void YaRN_Advanced_MinusOne_RoundTrip_NotEmitted()
+  {
+    // Продвинутые: дефолт UI -1 = «не эмитировать» → в ToParams null → флагов нет.
+    var (command, _) = RoundTrip("YarnExtFactor", "YarnExtFactor", -1.0);
+    Assert.DoesNotContain("(сначала выбери модель)", command);
+    Assert.DoesNotContain("--yarn-ext-factor", command);
+    Assert.DoesNotContain("--yarn-attn-factor", command);
+    Assert.DoesNotContain("--yarn-beta-slow", command);
+    Assert.DoesNotContain("--yarn-beta-fast", command);
+  }
+
+  [Fact]
+  public void YaRN_Advanced_Set_RoundTrip_Emits()
+  {
+    var (command, _) = RoundTrip("YarnBetaFast", "YarnBetaFast", 20.0);
+    Assert.DoesNotContain("(сначала выбери модель)", command);
+    Assert.Contains("--yarn-beta-fast 20", command);
+  }
 }

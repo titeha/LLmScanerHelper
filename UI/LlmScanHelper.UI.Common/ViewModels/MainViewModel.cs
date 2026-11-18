@@ -162,6 +162,9 @@ namespace LlmScanHelper.ViewModels
     public string[] ModeOptions { get; } = { "AUTO — llama.cpp --fit", "MANUAL — экспертный" };
     public string[] SplitModeOptions { get; } = { "layer", "row", "tensor", "none" };
 
+    // D4: маскируемый список preset'ов для редактируемого комбо «масштаб RoPE» (по умолчанию → null).
+    public string[] RopeScaleOptions { get; } = { "по умолчанию", "1.0", "1.5", "2.0", "3.0", "4.0" };
+
     // ==================== Контекст / KV / Attention ====================
 
     private int _maxContext = 131072;

@@ -157,31 +157,57 @@ namespace LlmScanHelper.ViewModels
       get => _ropeScale;
       set { if (Set(ref _ropeScale, value)) SaveSoon(); }
     }
+    // D4: строковое представление комбо «масштаб RoPE» (привязано по Text к IsEditable-комбо).
+    // «по умолчанию»/пусто ↔ null; иначе парсится в RopeScale. Формат «0.##» как у билдера
+    // (RopeScale = 2.0 → «2» → строка «--rope-scale 2»). Изменяется только при правке юзером;
+    // при загрузке профиля _ropeScaleText ставится напрямую в ApplyModelProfile.
+    private string _ropeScaleText = "по умолчанию";
+    public string RopeScaleText
+    {
+      get => _ropeScaleText;
+      set
+      {
+        if (string.Equals(_ropeScaleText, value, StringComparison.Ordinal))
+          return;
+        _ropeScaleText = value;
+        _ropeScale = TryParseRopeScale(value);   // напрямую: комбо связанно по RopeScaleText, не по RopeScale
+        Set(ref _ropeScaleText, value);
+        SaveSoon();
+      }
+    }
+    private static double? TryParseRopeScale(string? value) =>
+      string.IsNullOrWhiteSpace(value) || value == "по умолчанию"
+        ? (double?)null
+        : double.TryParse(value, System.Globalization.NumberStyles.Any,
+            System.Globalization.CultureInfo.InvariantCulture, out var v) ? (double?)v : null;
+    private static string RopeScaleToText(double? v) =>
+      v.HasValue ? v.Value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) : "по умолчанию";
     private int _yarnOrigCtx;
     public int YarnOrigCtx
     {
       get => _yarnOrigCtx;
       set { if (Set(ref _yarnOrigCtx, value)) SaveSoon(); }
     }
-    private double? _yarnExtFactor;
+    // Продвинутые YaRN: дефолт -1 = «не эмитировать» (конвенция UI; в билдер/настройки приходит null).
+    private double? _yarnExtFactor = -1;
     public double? YarnExtFactor
     {
       get => _yarnExtFactor;
       set { if (Set(ref _yarnExtFactor, value)) SaveSoon(); }
     }
-    private double? _yarnAttnFactor;
+    private double? _yarnAttnFactor = -1;
     public double? YarnAttnFactor
     {
       get => _yarnAttnFactor;
       set { if (Set(ref _yarnAttnFactor, value)) SaveSoon(); }
     }
-    private double? _yarnBetaSlow;
+    private double? _yarnBetaSlow = -1;
     public double? YarnBetaSlow
     {
       get => _yarnBetaSlow;
       set { if (Set(ref _yarnBetaSlow, value)) SaveSoon(); }
     }
-    private double? _yarnBetaFast;
+    private double? _yarnBetaFast = -1;
     public double? YarnBetaFast
     {
       get => _yarnBetaFast;
@@ -379,11 +405,13 @@ namespace LlmScanHelper.ViewModels
         // D4: RoPE / YaRN — по-модельно из профиля модели (нейтральные дефолты: "" / null / 0).
         _ropeScaling = ms.RopeScaling ?? "";
         _ropeScale = ms.RopeScale;
+        _ropeScaleText = RopeScaleToText(ms.RopeScale);
         _yarnOrigCtx = ms.YarnOrigCtx;
-        _yarnExtFactor = ms.YarnExtFactor;
-        _yarnAttnFactor = ms.YarnAttnFactor;
-        _yarnBetaSlow = ms.YarnBetaSlow;
-        _yarnBetaFast = ms.YarnBetaFast;
+        // Продвинутые: null в профиле — дефолт UI -1 (поле показывает «-1»).
+        _yarnExtFactor = ms.YarnExtFactor ?? -1;
+        _yarnAttnFactor = ms.YarnAttnFactor ?? -1;
+        _yarnBetaSlow = ms.YarnBetaSlow ?? -1;
+        _yarnBetaFast = ms.YarnBetaFast ?? -1;
 
         ReasoningMode = ReasoningModeOptions.Contains(ms.ReasoningMode)
           ? ms.ReasoningMode
