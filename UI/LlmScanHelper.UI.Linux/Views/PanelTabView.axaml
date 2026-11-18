@@ -711,6 +711,7 @@
                     <RowDefinition />
                     <RowDefinition />
                     <RowDefinition />
+                    <RowDefinition /> <!-- RoPE (из GGUF) -->
                     <RowDefinition />
                     <RowDefinition />
                     <RowDefinition />
@@ -728,6 +729,9 @@
 
                   <TextBlock Grid.Row="2" Grid.Column="0" Text="Макс ctx:" FontWeight="SemiBold" />
                   <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding InfoMaxCtx}" />
+
+                  <TextBlock Grid.Row="3" Grid.Column="0" Text="RoPE:" FontWeight="SemiBold" />
+                  <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding InfoRope}" TextWrapping="Wrap" />
 
                   <TextBlock Grid.Row="3" Grid.Column="0" Text="GGUF:" FontWeight="SemiBold" />
                   <StackPanel Grid.Row="3" Grid.Column="1">
