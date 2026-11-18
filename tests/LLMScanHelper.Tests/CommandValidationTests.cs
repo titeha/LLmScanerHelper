@@ -38,6 +38,10 @@ public class CommandValidationTests
   private static ValidationMessage? Find(IReadOnlyList<ValidationMessage> msgs, string ruleId)
     => msgs.FirstOrDefault(m => m.RuleId == ruleId);
 
+  /// <summary>Уровень значимости найденного правила (null-оригнатор уже проверен через Has). CS8602-чистый доступ к Severity.</summary>
+  private static ValidationSeverity SeverityOf(IReadOnlyList<ValidationMessage> msgs, string ruleId)
+    => Find(msgs, ruleId)!.Severity;
+
   // ==================== Каталог: стабильные ID + таблица «код → severity» ==========
 
   [Fact]
@@ -842,7 +846,7 @@ public class CommandValidationTests
     var p = new LlamaServerParams { RopeScaling = "foo" };
     var msgs = Validate(p, Gguf());
     Assert.True(Has(msgs, CommandValidation.RopeScalingNotAllowed));
-    Assert.Equal(ValidationSeverity.Error, Find(msgs, CommandValidation.RopeScalingNotAllowed).Severity);
+    Assert.Equal(ValidationSeverity.Error, SeverityOf(msgs, CommandValidation.RopeScalingNotAllowed));
   }
 
   [Theory]
@@ -861,7 +865,7 @@ public class CommandValidationTests
     var p = new LlamaServerParams { RopeScaling = "none", RopeScale = 2.0 };
     var msgs = Validate(p, Gguf());
     Assert.True(Has(msgs, CommandValidation.RopeScaleWithScalingNone));
-    Assert.Equal(ValidationSeverity.Warning, Find(msgs, CommandValidation.RopeScaleWithScalingNone).Severity);
+    Assert.Equal(ValidationSeverity.Warning, SeverityOf(msgs, CommandValidation.RopeScaleWithScalingNone));
   }
 
   [Fact]
@@ -878,7 +882,7 @@ public class CommandValidationTests
     var p = new LlamaServerParams { RopeScale = 2.0, YarnOrigCtx = 32768, Context = 32768 };
     var msgs = Validate(p, Gguf());
     Assert.True(Has(msgs, CommandValidation.RopeScaleWithoutCtx));
-    Assert.Equal(ValidationSeverity.Warning, Find(msgs, CommandValidation.RopeScaleWithoutCtx).Severity);
+    Assert.Equal(ValidationSeverity.Warning, SeverityOf(msgs, CommandValidation.RopeScaleWithoutCtx));
   }
 
   [Fact]

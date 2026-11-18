@@ -265,4 +265,58 @@ public class ModelSettingsWiringTests
     Assert.DoesNotContain("--moe-cache-mib", command);
     Assert.DoesNotContain("--n-cpu-moe", command);
   }
+
+  // ==================== D4: --rope-scaling / --rope-scale / --yarn-orig-ctx (roundtrip) ==========
+
+  [Fact]
+  public void YaRN_FullSet_RoundTrip_EmitsYarnScaleOrigCtx()
+  {
+    // D4 (acceptance п.5): RopeScaling=yarn, RopeScale=2.0, YarnOrigCtx=32768 → SaveNow → новый
+    // store → Apply → ToParams → строка содержит все три флага. Значение 2.0 эмитируется как «2».
+    string tmp = TempFile();
+    try
+    {
+      var vm1 = TestVm.New();
+      vm1.UseSettingsStoreForTest(new SettingsStore(tmp));
+      VmProp("RopeScaling").SetValue(vm1, "yarn");
+      VmProp("RopeScale").SetValue(vm1, 2.0);
+      VmProp("YarnOrigCtx").SetValue(vm1, 32768);
+      vm1._currentPath = ModelPath;
+      vm1.FlushPendingSave();
+
+      var vm2 = TestVm.New();
+      var store2 = new SettingsStore(tmp);
+      store2.Load();
+      vm2.UseSettingsStoreForTest(store2);
+      LoadProfile(vm2);
+      string command = vm2.BuildCommand(ModelPath);
+
+      Assert.DoesNotContain("(сначала выбери модель)", command);
+      Assert.Contains("--rope-scaling yarn", command);
+      Assert.Contains("--rope-scale 2", command);
+      Assert.Contains("--yarn-orig-ctx 32768", command);
+    }
+    finally { if (File.Exists(tmp)) File.Delete(tmp); }
+  }
+
+  [Fact]
+  public void RopeScale_RoundTrip_SubstitutesYarnType()
+  {
+    // Масштаб задан, тип нет → подстановка yarn (acceptance п.2).
+    var (command, _) = RoundTrip("RopeScale", "RopeScale", 3.0);
+    Assert.DoesNotContain("(сначала выбери модель)", command);
+    Assert.Contains("--rope-scaling yarn", command);
+    Assert.Contains("--rope-scale 3", command);
+  }
+
+  [Fact]
+  public void YaRN_AllNeutral_RoundTrip_EmitsNothing()
+  {
+    // Нейтральные дефолты → в строке нет ни одного YaRN-флага.
+    var (command, _) = RoundTrip("YarnOrigCtx", "YarnOrigCtx", 0);
+    Assert.DoesNotContain("(сначала выбери модель)", command);
+    Assert.DoesNotContain("--rope-scaling", command);
+    Assert.DoesNotContain("--rope-scale", command);
+    Assert.DoesNotContain("--yarn-orig-ctx", command);
+  }
 }

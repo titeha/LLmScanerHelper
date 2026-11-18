@@ -145,6 +145,17 @@ namespace LlmScanHelper.Models.Settings
     public bool CpuMoe { get; set; }
     public int? NCpuMoe { get; set; }
 
+    // D4: RoPE / YaRN (--rope-scaling / --rope-scale / --yarn-orig-ctx / 4 продвинутых, по-модельно).
+    // Нейтральные дефолты ("" / null / 0) не эмитируются билдером — строка нового профиля не меняется
+    // (инвариант CONTEXT §5.3). Wire-up в ApplyModelProfile/FillModelSettings — ниже в VM.
+    public string RopeScaling { get; set; } = "";
+    public double? RopeScale { get; set; }
+    public int YarnOrigCtx { get; set; }
+    public double? YarnExtFactor { get; set; }
+    public double? YarnAttnFactor { get; set; }
+    public double? YarnBetaSlow { get; set; }
+    public double? YarnBetaFast { get; set; }
+
     // Нагрузка под модель (один набор на всё приложение → по-модельно).
     public int Batch { get; set; } = AppDefaults.DefaultBatch;
     public int UBatch { get; set; } = AppDefaults.DefaultUBatch;

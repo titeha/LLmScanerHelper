@@ -143,6 +143,51 @@ namespace LlmScanHelper.ViewModels
       set => Set(ref _isMoeFirstNEnabled, value);
     }
 
+    // D4: RoPE / YaRN (по-модельно). Нейтральные дефолты ("" / null / 0) → эмиссия «ничего» (см. builder).
+    // SaveSoon — отложенное сохранение в профиль модели. Порядок свойств = порядок в ModelSettings.
+    private string _ropeScaling = "";
+    public string RopeScaling
+    {
+      get => _ropeScaling;
+      set { if (Set(ref _ropeScaling, value)) SaveSoon(); }
+    }
+    private double? _ropeScale;
+    public double? RopeScale
+    {
+      get => _ropeScale;
+      set { if (Set(ref _ropeScale, value)) SaveSoon(); }
+    }
+    private int _yarnOrigCtx;
+    public int YarnOrigCtx
+    {
+      get => _yarnOrigCtx;
+      set { if (Set(ref _yarnOrigCtx, value)) SaveSoon(); }
+    }
+    private double? _yarnExtFactor;
+    public double? YarnExtFactor
+    {
+      get => _yarnExtFactor;
+      set { if (Set(ref _yarnExtFactor, value)) SaveSoon(); }
+    }
+    private double? _yarnAttnFactor;
+    public double? YarnAttnFactor
+    {
+      get => _yarnAttnFactor;
+      set { if (Set(ref _yarnAttnFactor, value)) SaveSoon(); }
+    }
+    private double? _yarnBetaSlow;
+    public double? YarnBetaSlow
+    {
+      get => _yarnBetaSlow;
+      set { if (Set(ref _yarnBetaSlow, value)) SaveSoon(); }
+    }
+    private double? _yarnBetaFast;
+    public double? YarnBetaFast
+    {
+      get => _yarnBetaFast;
+      set { if (Set(ref _yarnBetaFast, value)) SaveSoon(); }
+    }
+
     // Effort: строка (серверный список или произвольное значение). Пусто = не задан.
     private string _reasoningEffort = "";
     public string ReasoningEffort
@@ -330,6 +375,15 @@ namespace LlmScanHelper.ViewModels
         _moeCoeMode = ms.NCpuMoe is { } && ms.CpuMoe ? 2 : ms.CpuMoe ? 1 : 0;
         _isMoeFirstNEnabled = _moeCoeMode == 2;
         _reasoningEffort = string.IsNullOrWhiteSpace(ms.ReasoningEffort) ? "" : ms.ReasoningEffort;
+
+        // D4: RoPE / YaRN — по-модельно из профиля модели (нейтральные дефолты: "" / null / 0).
+        _ropeScaling = ms.RopeScaling ?? "";
+        _ropeScale = ms.RopeScale;
+        _yarnOrigCtx = ms.YarnOrigCtx;
+        _yarnExtFactor = ms.YarnExtFactor;
+        _yarnAttnFactor = ms.YarnAttnFactor;
+        _yarnBetaSlow = ms.YarnBetaSlow;
+        _yarnBetaFast = ms.YarnBetaFast;
 
         ReasoningMode = ReasoningModeOptions.Contains(ms.ReasoningMode)
           ? ms.ReasoningMode

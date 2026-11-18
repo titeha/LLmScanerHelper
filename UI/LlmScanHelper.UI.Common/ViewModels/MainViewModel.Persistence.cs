@@ -195,6 +195,15 @@ namespace LlmScanHelper.ViewModels
       ms.MoeCacheMiB = MoeCacheMiB;
       ms.CpuMoe = CpuMoe;
       ms.NCpuMoe = NCpuMoe;
+
+      // D4: RoPE / YaRN — по-модельно в профиль модели (нейтральные дефолты: "" / null / 0).
+      ms.RopeScaling = RopeScaling;
+      ms.RopeScale = RopeScale;
+      ms.YarnOrigCtx = YarnOrigCtx;
+      ms.YarnExtFactor = YarnExtFactor;
+      ms.YarnAttnFactor = YarnAttnFactor;
+      ms.YarnBetaSlow = YarnBetaSlow;
+      ms.YarnBetaFast = YarnBetaFast;
     }
   }
 }
