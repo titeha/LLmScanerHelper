@@ -221,6 +221,25 @@ public class GgufScannerGroupingTests
         Assert.Contains("потерянные MTP-головы", w);
     }
 
+    [Fact]
+    public void Предупреждение_потерянных_голов_доходит_через_ScanCatalogs()
+    {
+        using var a = new TempDir(); // папка только с головой
+        using var b = new TempDir();
+        MakeFile(b.Dir, "ok.gguf", 4);
+        MakeFile(a.Dir, "mtp-Ornith-head-Q8_0.gguf", 50);
+
+        var res = GgufScannerService.ScanCatalogs(new[] { a.Dir, b.Dir });
+
+        Assert.Null(res.Error);
+        // модель из второго каталога на месте...
+        Assert.Single(res.Models);
+        // ...и потерянные головы доходят до UI через ScanCatalogs, а не теряются.
+        var w = Assert.Single(res.Warnings);
+        Assert.Contains("потерянные MTP-головы", w);
+        Assert.Contains("mtp-Ornith-head-Q8_0.gguf", w);
+    }
+
     private static bool IsExternalHead(string fileName)
     {
         return fileName.StartsWith("mtp-", StringComparison.OrdinalIgnoreCase) ||

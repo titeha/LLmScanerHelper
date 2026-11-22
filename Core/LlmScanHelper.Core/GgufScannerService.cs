@@ -53,6 +53,9 @@ namespace LlmScanHelper.Models
         {
           readable = true;
           models.AddRange(res.Models);
+          // E4: предупреждения внутреннего Scan() (например «потерянные MTP-головы») —
+          // не фатальны, но должны дойти до UI, а не потеряться на уровне каталога.
+          warnings.AddRange(res.Warnings);
         }
       }
 
@@ -161,9 +164,6 @@ namespace LlmScanHelper.Models
       string fileName = Path.GetFileNameWithoutExtension(name);
       string publisher = DetectPublisher(path);
       string display = string.IsNullOrEmpty(publisher) ? fileName : $"{fileName} [{publisher}]";
-      // Q3 (S6): draft-файлы помечаем подписью, чтобы пользователь не путал их с основной моделью.
-      bool isDraft = IsDraftName(fileName);
-      if (isDraft) display += " [draft]";
 
       return new ModelEntry
       {
@@ -176,7 +176,7 @@ namespace LlmScanHelper.Models
         ShardCount = 1,
         MissingShards = Array.Empty<int>(),
         TotalSizeBytes = FileSizeOrZero(path),
-        Kind = isDraft ? ModelKind.Draft : ModelKind.Main
+        Kind = ModelKind.Main
       };
     }
 
@@ -343,9 +343,6 @@ namespace LlmScanHelper.Models
         string fullPath = Shards.TryGetValue(1, out var p1) ? p1 : Shards[firstNo];
         string publisher = DetectPublisher(fullPath);
         string display = string.IsNullOrEmpty(publisher) ? Stem : $"{Stem} [{publisher}]";
-        // Q3 (S6): draft-набор тоже помечаем подписью, чтобы пользователь не путал его с основной моделью.
-        bool isDraft = IsDraftName(Stem);
-        if (isDraft) display += " [draft]";
 
         return new ModelEntry
         {
@@ -358,7 +355,7 @@ namespace LlmScanHelper.Models
           ShardCount = declaredCount,
           MissingShards = missing,
           TotalSizeBytes = total,
-          Kind = isDraft ? ModelKind.Draft : ModelKind.Main
+          Kind = ModelKind.Main
         };
       }
     }
