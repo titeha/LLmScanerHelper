@@ -76,10 +76,18 @@ namespace LlmScanHelper.Models
       try
       {
         var models = new List<ModelEntry>();
+        // локальные (нефатальные) предупреждения: «потерянные головы» и др.;
+        // модели из прочитанного каталога всё равно возвращаются.
+        var warnings = new List<string>();
         // папка (без регистра) -> (stem -> группа mmproj)
         var mmprojByDir = new Dictionary<string, Dictionary<string, MmprojGroup>>(StringComparer.OrdinalIgnoreCase);
         // папка + "\0" + stem (без регистра) -> группа шардов (одинаковый stem в разных папках не сливается)
         var groups = new Dictionary<string, SplitGroup>(StringComparer.OrdinalIgnoreCase);
+        // папка -> найденные в ней головы (draft): путь-представитель + имя файла для ранжирования.
+        // E4 (§13.3): привязка по папке, а не по имени — голова идёт ко всем Main той же папки.
+        var headsByDir = new Dictionary<string, List<HeadRef>>(StringComparer.OrdinalIgnoreCase);
+        // папка -> имена файлов голов — для предупреждения «потерянные головы».
+        var headFilesByDir = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var path in Directory.EnumerateFiles(root, "*.gguf", SearchOption.AllDirectories))
         {
@@ -100,20 +108,33 @@ namespace LlmScanHelper.Models
             grp.Shards[no] = path;
             grp.Counts[no] = count;
           }
+          else if (IsDraftName(Path.GetFileNameWithoutExtension(name)))
+          {
+            AddHead(headsByDir, headFilesByDir, dir, name, path);
+          }
           else
           {
             models.Add(MakeSingle(path, name));
           }
         }
 
+        // Шардовые наборы: draft-набор — одна голова (запись со split), обычный — модель.
         foreach (var grp in groups.Values)
-          models.Add(grp.ToEntry());
+        {
+          if (IsDraftName(grp.Stem))
+            AddHead(headsByDir, headFilesByDir, Path.GetDirectoryName(grp.Shards.Values.First()) ?? "", grp.Stem, grp.Shards.Values.First());
+          else
+            models.Add(grp.ToEntry());
+        }
 
         models.Sort((x, y) =>
         {
           int c = string.Compare(x.DisplayName, y.DisplayName, StringComparison.OrdinalIgnoreCase);
           return c != 0 ? c : string.Compare(x.FullPath, y.FullPath, StringComparison.OrdinalIgnoreCase);
         });
+
+        // E4: привязка внешних MTP-голов к моделям по папке + «потерянные головы».
+        AttachMtpHeads(models, headsByDir, headFilesByDir, warnings);
 
         // Локальные mmproj из той же папки: в LocalMmproj — по одному представителю на набор,
         // полный список шардов — в MmprojShardPaths.
@@ -127,7 +148,7 @@ namespace LlmScanHelper.Models
           foreach (var g in ordered) m.MmprojShardPaths.AddRange(g.OrderedPaths);
         }
 
-        return new ScanResult { Models = models };
+        return new ScanResult { Models = models, Warnings = warnings };
       }
       catch (Exception ex)
       {
@@ -157,6 +178,73 @@ namespace LlmScanHelper.Models
         TotalSizeBytes = FileSizeOrZero(path),
         Kind = isDraft ? ModelKind.Draft : ModelKind.Main
       };
+    }
+
+    /// <summary>Путь-представитель и имя файла одной привязанной головы (§13.3).</summary>
+    private sealed class HeadRef
+    {
+      public required string Name { get; init; }
+      public required string Path { get; init; }
+    }
+
+    private static void AddHead(Dictionary<string, List<HeadRef>> headsByDir,
+      Dictionary<string, List<string>> headFilesByDir, string dir, string name, string path)
+    {
+      string fileName = Path.GetFileNameWithoutExtension(name);
+      if (!headsByDir.TryGetValue(dir, out var heads))
+        headsByDir[dir] = heads = new List<HeadRef>();
+      heads.Add(new HeadRef { Name = fileName, Path = path });
+
+      if (!headFilesByDir.TryGetValue(dir, out var files))
+        headFilesByDir[dir] = files = new List<string>();
+      files.Add(name);
+    }
+
+    /// <summary>
+    /// E4 (§13.3): привязывает головы к моделям по папке. В папке с хотя бы одной Main-записью
+    /// каждая голова попадает во все модели той же папки (ранжирование — «похожая» первой через
+    /// E1); в папке без моделей головы нигде не показываются и о предупреждаются как «потерянные».
+    /// Привязанные головы НЕ попадают в Models — они лежат в ExternalMtpHeadPaths модели.
+    /// </summary>
+    private static void AttachMtpHeads(List<ModelEntry> models,
+      Dictionary<string, List<HeadRef>> headsByDir,
+      Dictionary<string, List<string>> headFilesByDir,
+      List<string> warnings)
+    {
+      foreach (var dir in headsByDir.Keys)
+      {
+        var heads = headsByDir[dir];
+        if (heads.Count == 0) continue;
+
+        var mains = models.Where(m => (Path.GetDirectoryName(m.FullPath) ?? "") == dir).ToList();
+        if (mains.Count == 0)
+        {
+          var files = string.Join(", ", headFilesByDir.TryGetValue(dir, out var f) ? f : new List<string>());
+          warnings.Add($"потерянные MTP-головы (в папке нет ни одной модели): {files}");
+          continue;
+        }
+
+        foreach (var main in mains)
+        {
+          string modelStem = string.IsNullOrEmpty(main.FileName)
+            ? Path.GetFileNameWithoutExtension(main.FullPath)
+            : main.FileName;
+          var ordered = RankHeadsForModel(modelStem, heads);
+          main.ExternalMtpHeadPaths.AddRange(ordered.Select(h => h.Path));
+        }
+      }
+    }
+
+    /// <summary>
+    /// Ранжирует головы папки под модель: «похожая» (после нормализации E1) — первой, затем
+    /// остальные по убыванию общего префикса. Реюз RankCandidates: голова как кандидат, имя
+    /// модели — эталон. Порядок голов при равенстве — как в каталоге (стабильно).
+    /// </summary>
+    private static IReadOnlyList<HeadRef> RankHeadsForModel(string modelStem, IEnumerable<HeadRef> heads)
+    {
+      var orderedNames = ModelNameNormalizer.RankCandidates(modelStem, heads.Select(h => h.Name));
+      var byName = heads.ToDictionary(h => h.Name, h => h, StringComparer.OrdinalIgnoreCase);
+      return orderedNames.Where(n => byName.TryGetValue(n, out _)).Select(n => byName[n]).ToArray();
     }
 
     private static void AddMmproj(Dictionary<string, Dictionary<string, MmprojGroup>> byDir,

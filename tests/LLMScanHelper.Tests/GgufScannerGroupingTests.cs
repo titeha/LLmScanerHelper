@@ -118,45 +118,115 @@ public class GgufScannerGroupingTests
         Assert.Equal(new[] { 2, 3 }, beta.MissingShards);
     }
 
-    // ===================== draft =====================
+    // ===================== привязка MTP-голов (E4: привязка по папке + ранжирование) =====================
 
     [Fact]
-    public void Draft_файлы_помечаются_но_остаются_в_списке()
+    public void Голова_без_совпадения_имени_в_той_же_папке_привязывается()
     {
         using var tmp = new TempDir();
-        MakeFile(tmp.Dir, "Model-Q8_0.gguf");
-        MakeFile(tmp.Dir, "mtp-Model-shared-Q8_0.gguf");
-        MakeFile(tmp.Dir, "draft-Model.gguf");
-        MakeFile(tmp.Dir, "Foo-draft-Bar.gguf");
+        MakeFile(tmp.Dir, "SomeModel-Q8_0.gguf", 100);
+        MakeFile(tmp.Dir, "mtp-Ornith-head-Q8_0.gguf", 50); // имя не связано с моделью
 
         var res = GgufScannerService.Scan(tmp.Dir);
 
-        Assert.Equal(4, res.Models.Count); // скрытия нет
-        Assert.Equal(ModelKind.Main, res.Models.Single(m => m.FileName == "Model-Q8_0").Kind);
-        Assert.DoesNotContain("[draft]", res.Models.Single(m => m.FileName == "Model-Q8_0").DisplayName);
-        Assert.Equal(ModelKind.Draft, res.Models.Single(m => m.FileName == "mtp-Model-shared-Q8_0").Kind);
-        Assert.Equal(ModelKind.Draft, res.Models.Single(m => m.FileName == "draft-Model").Kind);
-        Assert.Equal(ModelKind.Draft, res.Models.Single(m => m.FileName == "Foo-draft-Bar").Kind);
-        // Q3 (S6): все draft-записи помечены суфксом [draft] в DisplayName.
-        foreach (var d in new[] { "mtp-Model-shared-Q8_0", "draft-Model", "Foo-draft-Bar" })
-            Assert.EndsWith(" [draft]", res.Models.Single(m => m.FileName == d).DisplayName);
+        Assert.Null(res.Error);
+        // Привязанная голова НЕ в каталоге моделей.
+        Assert.Single(res.Models);
+        var m = res.Models[0];
+        Assert.Equal("SomeModel-Q8_0", m.FileName);
+        Assert.Single(m.ExternalMtpHeadPaths);
+        Assert.Equal(Path.Combine(tmp.Dir, "mtp-Ornith-head-Q8_0.gguf"), m.ExternalMtpHeadPaths[0]);
     }
 
     [Fact]
-    public void Draft_шард_помечается_по_stem()
+    public void Похожие_голова_ранжируется_первой()
     {
         using var tmp = new TempDir();
-        MakeFile(tmp.Dir, "mtp-Model-00001-of-00002.gguf");
-        MakeFile(tmp.Dir, "mtp-Model-00002-of-00002.gguf");
+        MakeFile(tmp.Dir, "Alpha-Q8_0.gguf", 100);
+        MakeFile(tmp.Dir, "mtp-Beta-head-Q8_0.gguf", 30);   // не совпадает с именем модели
+        MakeFile(tmp.Dir, "mtp-Alpha-shared-Q8_0.gguf", 40); // совпадает с именем модели
 
         var res = GgufScannerService.Scan(tmp.Dir);
 
         var m = Assert.Single(res.Models);
-        Assert.True(m.IsSplit);
-        Assert.Equal("mtp-Model", m.FileName);
-        Assert.Equal(ModelKind.Draft, m.Kind);
-        // Q3 (S6): draft-шард-набор тоже помечен суфксом [draft] в DisplayName.
-        Assert.EndsWith(" [draft]", m.DisplayName);
+        Assert.Equal(2, m.ExternalMtpHeadPaths.Count);
+        // «похожая» (mtp-Alpha-…) первее, чем несвязанная (mtp-Beta-…).
+        Assert.Equal("mtp-Alpha-shared-Q8_0.gguf", Path.GetFileName(m.ExternalMtpHeadPaths[0]));
+        Assert.Equal("mtp-Beta-head-Q8_0.gguf", Path.GetFileName(m.ExternalMtpHeadPaths[1]));
+    }
+
+    [Fact]
+    public void По_папке_голова_идут_ко_всем_моделям_и_не_в_каталоге()
+    {
+        using var tmp = new TempDir();
+        MakeFile(tmp.Dir, "ModelA-Q8_0.gguf", 100);
+        MakeFile(tmp.Dir, "ModelB-Q8_0.gguf", 100);
+        MakeFile(tmp.Dir, "mtp-Head-Q8_0.gguf", 40);
+        MakeFile(tmp.Dir, "mtp-Head-shared-Q8_0.gguf", 40);
+
+        var res = GgufScannerService.Scan(tmp.Dir);
+
+        Assert.Equal(2, res.Models.Count);
+        Assert.All(res.Models, m => Assert.Equal(2, m.ExternalMtpHeadPaths.Count));
+        // голов в каталоге моделей нет вообще.
+        Assert.DoesNotContain(res.Models, m => IsExternalHead(m.FileName));
+    }
+
+    [Fact]
+    public void Draft_шард_набор_привязывается_одной_записью_к_моделям_папки()
+    {
+        using var tmp = new TempDir();
+        MakeFile(tmp.Dir, "Model-Q8_0.gguf", 100);
+        MakeFile(tmp.Dir, "mtp-Model-00001-of-00002.gguf", 30);
+        MakeFile(tmp.Dir, "mtp-Model-00002-of-00002.gguf", 30);
+
+        var res = GgufScannerService.Scan(tmp.Dir);
+
+        var m = Assert.Single(res.Models);
+        Assert.Equal("Model-Q8_0", m.FileName);
+        Assert.Single(m.ExternalMtpHeadPaths);
+        // представитель — шард 00001.
+        Assert.Equal(Path.Combine(tmp.Dir, "mtp-Model-00001-of-00002.gguf"), m.ExternalMtpHeadPaths[0]);
+    }
+
+    [Fact]
+    public void Папка_только_с_головой_даёт_предупреждение_и_ноль_моделей()
+    {
+        using var tmp = new TempDir();
+        MakeFile(tmp.Dir, "mtp-Ornith-head-Q8_0.gguf", 50);
+
+        var res = GgufScannerService.Scan(tmp.Dir);
+
+        Assert.Null(res.Error);
+        Assert.Empty(res.Models);
+        var w = Assert.Single(res.Warnings);
+        Assert.Contains("потерянные MTP-головы", w);
+        Assert.Contains("mtp-Ornith-head-Q8_0.gguf", w);
+    }
+
+    [Fact]
+    public void Голова_из_подпапки_к_модели_родителя_не_привязывается()
+    {
+        using var tmp = new TempDir();
+        var sub = Path.Combine(tmp.Dir, "sub");
+        MakeFile(tmp.Dir, "Model-Q8_0.gguf", 100);
+        MakeFile(sub, "mtp-Ornith-head-Q8_0.gguf", 50);
+
+        var res = GgufScannerService.Scan(tmp.Dir);
+
+        var m = Assert.Single(res.Models);
+        Assert.Empty(m.ExternalMtpHeadPaths);
+        // голова из подпапки — потерянная (в подпапке нет модели).
+        var w = Assert.Single(res.Warnings);
+        Assert.Contains("потерянные MTP-головы", w);
+    }
+
+    private static bool IsExternalHead(string fileName)
+    {
+        return fileName.StartsWith("mtp-", StringComparison.OrdinalIgnoreCase) ||
+              fileName.StartsWith("draft-", StringComparison.OrdinalIgnoreCase) ||
+              fileName.Contains("-mtp", StringComparison.OrdinalIgnoreCase) ||
+              fileName.Contains("-draft", StringComparison.OrdinalIgnoreCase);
     }
 
     // ===================== ложная группировка =====================

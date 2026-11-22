@@ -19,6 +19,11 @@ namespace LlmScanHelper.Models
     public string DisplayName { get; init; } = "";
     public List<string> LocalMmproj { get; init; } = new(); // пути-представители mmproj рядом с моделью
 
+    // E4: пути внешних MTP-голов, привязанных к этой модели по папке (см. GgufScannerService).
+    // Пустой список, если голов в папке нет. Работает как LocalMmproj: список мутабельный,
+    // заполняется сканером через AddRange.
+    public List<string> ExternalMtpHeadPaths { get; init; } = new();
+
     // S3: группировка шардов (работает только по именам и размерам, содержимое не читается)
     public bool IsSplit { get; init; }
     public IReadOnlyList<string> ShardPaths { get; init; } = Array.Empty<string>(); // упорядочены по номеру
