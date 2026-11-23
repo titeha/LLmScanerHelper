@@ -87,4 +87,90 @@ public class GgufHeadTypeTests
         // E2 не должен падать на не-GGUF-файле головы (сканер читает заголовок в try/catch).
         Assert.ThrowsAny<Exception>(() => GgufInfo.Read(path));
     }
+
+    // ===================== уровень сканера: ExternalMtpHeadKind =====================
+
+    /// <summary>Пишет «модель» (сканер не читает её содержимое) — обычный non-draft файл.</summary>
+    private static string WriteModel(string dir, string name)
+    {
+        var path = Path.Combine(dir, name);
+        File.WriteAllBytes(path, new byte[] { 0, 0, 0, 0 });
+        return path;
+    }
+
+    [Fact]
+    public void Скан_голова_s_nextn_eh_proj_даёт_тип_Mtp()
+    {
+        using var tmp = new TempDir();
+        WriteModel(tmp.Dir, "MyModel-Q8_0.gguf");
+        var head = Path.Combine(tmp.Dir, "mtp-MyModel-head-Q8_0.gguf");
+        var (kv, tensors) = HeadFixture(4, "blk.3.nextn.eh_proj.weight");
+        GgufFixtures.Write(head, kv, tensors);
+
+        var res = GgufScannerService.Scan(tmp.Dir);
+
+        Assert.Null(res.Error);
+        var m = Assert.Single(res.Models);
+        Assert.Equal(ExternalMtpHeadKind.Mtp, m.ExternalMtpHeadKind);
+        Assert.Single(m.ExternalMtpHeadPaths);
+        // Mtp определён — warning о неразличимом типе не пишется.
+        Assert.DoesNotContain(res.Warnings, w => w.StartsWith("тип внешних MTP-голов не определён"));
+    }
+
+    [Fact]
+    public void Скан_голова_без_nextn_eh_proj_даёт_тип_Draft()
+    {
+        using var tmp = new TempDir();
+        WriteModel(tmp.Dir, "MyModel-Q8_0.gguf");
+        var head = Path.Combine(tmp.Dir, "draft-MyModel-Q8_0.gguf");
+        // Заголовок без nextn.eh_proj (есть другой тензор, чтобы файл был валиден).
+        var (kv, tensors) = HeadFixture(4, "blk.3.ffn_gate.weight");
+        GgufFixtures.Write(head, kv, tensors);
+
+        var res = GgufScannerService.Scan(tmp.Dir);
+
+        var m = Assert.Single(res.Models);
+        Assert.Equal(ExternalMtpHeadKind.Draft, m.ExternalMtpHeadKind);
+        Assert.Single(m.ExternalMtpHeadPaths);
+    }
+
+    [Fact]
+    public void Скан_пустая_голова_тип_Unknown_и_скан_возвращает_модель()
+    {
+        using var tmp = new TempDir();
+        WriteModel(tmp.Dir, "MyModel-Q8_0.gguf");
+        // Пустой/битый файл головы (E4-стиль): заголовок не читается.
+        File.WriteAllBytes(Path.Combine(tmp.Dir, "mtp-MyModel-head-Q8_0.gguf"), new byte[50]);
+
+        var res = GgufScannerService.Scan(tmp.Dir);
+
+        Assert.Null(res.Error);
+        // Скан не упал и модель на месте.
+        var m = Assert.Single(res.Models);
+        Assert.Equal(ExternalMtpHeadKind.Unknown, m.ExternalMtpHeadKind);
+        Assert.Single(m.ExternalMtpHeadPaths);
+        // Unknown → warning о неразличимом типе.
+        var w = Assert.Single(res.Warnings, x => x.StartsWith("тип внешних MTP-голов не определён"));
+        Assert.Contains("mtp-MyModel-head-Q8_0.gguf", w);
+    }
+
+    [Fact]
+    public void Скан_смесь_Mtp_и_Draft_голов_даёт_Unknown_и_warning()
+    {
+        using var tmp = new TempDir();
+        WriteModel(tmp.Dir, "MyModel-Q8_0.gguf");
+        var mtpHead = Path.Combine(tmp.Dir, "mtp-MyModel-head-Q8_0.gguf");
+        var (kv1, t1) = HeadFixture(4, "blk.3.nextn.eh_proj.weight");
+        GgufFixtures.Write(mtpHead, kv1, t1);
+        var draftHead = Path.Combine(tmp.Dir, "draft-MyModel-shared-Q8_0.gguf");
+        var (kv2, t2) = HeadFixture(4, "blk.3.ffn_gate.weight");
+        GgufFixtures.Write(draftHead, kv2, t2);
+
+        var res = GgufScannerService.Scan(tmp.Dir);
+
+        var m = Assert.Single(res.Models);
+        Assert.Equal(ExternalMtpHeadKind.Unknown, m.ExternalMtpHeadKind);
+        Assert.Equal(2, m.ExternalMtpHeadPaths.Count);
+        Assert.Contains(res.Warnings, w => w.StartsWith("тип внешних MTP-голов не определён"));
+    }
 }

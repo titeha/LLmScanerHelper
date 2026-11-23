@@ -224,6 +224,13 @@ namespace LlmScanHelper.Models
           continue;
         }
 
+        // E2: тип голов по заголовку GGUF — один на папку (heads общие для всех моделей папки).
+        // Кэшируем в ModelEntry здесь (в скане), а не в LoadModelAsync.
+        var kinds = new List<ExternalMtpHeadKind>(heads.Count);
+        foreach (var h in heads)
+          kinds.Add(ClassifyHeadKind(h.Path));
+        var dirKind = AggregateHeadKind(kinds, headFilesByDir, dir, warnings);
+
         foreach (var main in mains)
         {
           string modelStem = string.IsNullOrEmpty(main.FileName)
@@ -231,8 +238,54 @@ namespace LlmScanHelper.Models
             : main.FileName;
           var ordered = RankHeadsForModel(modelStem, heads);
           main.ExternalMtpHeadPaths.AddRange(ordered.Select(h => h.Path));
+          main.ExternalMtpHeadKind = dirKind;
         }
       }
+    }
+
+    /// <summary>
+    /// E2: тип одной головы по её GGUF-заголовку (header-only, веса не читаются). Есть
+    /// <c>blk.&lt;block_count-1&gt;.nextn.eh_proj.weight</c> → <see cref="ExternalMtpHeadKind.Mtp"/>
+    /// (draft-mtp); иначе <see cref="ExternalMtpHeadKind.Draft"/>. Исключение при чтении, неполный
+    /// набор (<see cref="GgufInfo.MissingShardPaths"/>) или note о порче (<see cref="GgufInfo.IntegrityNote"/>)
+    /// → <see cref="ExternalMtpHeadKind.Unknown"/> (скан не падает).
+    /// </summary>
+    private static ExternalMtpHeadKind ClassifyHeadKind(string headPath)
+    {
+      GgufInfo g;
+      try
+      {
+        g = GgufInfo.Read(headPath);
+      }
+      catch
+      {
+        return ExternalMtpHeadKind.Unknown; // пустой/битый/нечитаемый файл головы
+      }
+
+      // Неполный или нечистый набор не даёт права утверждать Draft — только Mtp подтверждён точно.
+      if (g.MissingShardPaths.Count > 0 || (g.IntegrityNote ?? "").Length > 0)
+        return ExternalMtpHeadKind.Unknown;
+
+      return g.HasNextnEhProj ? ExternalMtpHeadKind.Mtp : ExternalMtpHeadKind.Draft;
+    }
+
+    /// <summary>
+    /// E2: сводит типы голов папки в один (контракт E3 — одно значение на ModelEntry). Все Mtp → Mtp;
+    /// все Draft → Draft; смесь типов или ни одна не прочиталась → Unknown + warning.
+    /// </summary>
+    private static ExternalMtpHeadKind AggregateHeadKind(IReadOnlyList<ExternalMtpHeadKind> kinds,
+      Dictionary<string, List<string>> headFilesByDir, string dir, List<string> warnings)
+    {
+      // Все головы Mtp → Mtp; все Draft → Draft; иначе (смесь / есть нечитаемые) → Unknown.
+      if (kinds.Count > 0 && !kinds.Any(k => k != ExternalMtpHeadKind.Mtp))
+        return ExternalMtpHeadKind.Mtp;
+      if (kinds.Count > 0 && !kinds.Any(k => k != ExternalMtpHeadKind.Draft))
+        return ExternalMtpHeadKind.Draft;
+
+      // Смесь типов или неразличимые головы: предупреждаем, тип не определяем.
+      var files = string.Join(", ", headFilesByDir.TryGetValue(dir, out var f) ? f : new List<string>());
+      warnings.Add($"тип внешних MTP-голов не определён (нечитаемые/смешанные): {files}");
+      return ExternalMtpHeadKind.Unknown;
     }
 
     /// <summary>
