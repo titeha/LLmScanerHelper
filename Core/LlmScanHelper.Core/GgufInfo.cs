@@ -101,6 +101,17 @@ namespace LlmScanHelper.Models
 
     public bool HasMtp => MtpSize > 0;
 
+    /// <summary>
+    /// E2: присутствует ли тензор MTP-головы <c>blk.&lt;block_count-1&gt;.nextn.eh_proj.weight</c> —
+    /// точный признак draft-mtp (llama.cpp common_speculative_types_from_gguf,
+    /// common/speculative.cpp:2529-2554). Вычисляемое get-only: работает и для одиночного файла,
+    /// и для агрегата шардов, т.к. <see cref="Tensors"/> заполнен в обоих путях (в т.ч. в
+    /// GgufModelReader.Aggregate, который вне разрешённых файлов E2). BlockCount == 0 → false
+    /// (метаданные шард-0 недоступны, утверждать нечего).
+    /// </summary>
+    public bool HasNextnEhProj =>
+      BlockCount > 0 && Tensors.Any(t => t.Name == $"blk.{BlockCount - 1}.nextn.eh_proj.weight");
+
     /// <summary>«Нет шаблона» — общий неизменяемый вердикт Unknown для DTO, собираемых в тестах без Reasoning.</summary>
     internal static readonly ReasoningCapabilities ReasoningUnknown = CreateUnknownReasoning();
 
