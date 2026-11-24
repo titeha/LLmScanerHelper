@@ -164,8 +164,26 @@ public static class LlamaServerCommandBuilder
       sb.Append(" --seed ").Append(p.Seed);
     }
 
-    // MTP (draft-mtp): только если доступен и включён
-    if (p.MtpAvailable && p.MtpChecked && g.HasMtp)
+    // MTP / внешняя draft-голова.
+    // (E3) Внешняя MTP-голова: --spec-type выбирается по её типу (E2 — по заголовку GGUF):
+    //   Mtp    → draft-mtp + --spec-draft-model <head> + --spec-draft-type-k/-v
+    //            (draft-mtp использует cache_type_k/v для draft-контекста — KV-типы обязательны);
+    //   Draft  → draft-simple + --spec-draft-model <head> (обычный draft, без KV-типов);
+    //   Unknown→ ничего не эмитим (warning — правило ExternalMtpHeadWithoutMtp, см. E3/s3).
+    // Дефолты (Unknown / пустой путь) не меняют строку (инвариант CONTEXT §5.3).
+    if (p.ExternalMtpHeadKind != ExternalMtpHeadKind.Unknown && !string.IsNullOrWhiteSpace(p.ExternalMtpHeadPath))
+    {
+      string head = p.ExternalMtpHeadPath.Trim();
+      sb.Append(" --spec-type ").Append(p.ExternalMtpHeadKind == ExternalMtpHeadKind.Mtp ? "draft-mtp" : "draft-simple");
+      sb.Append(" --spec-draft-model \"").Append(head.Replace("\"", "\\\"")).Append("\"");
+      if (p.ExternalMtpHeadKind == ExternalMtpHeadKind.Mtp)
+      {
+        sb.Append(" --spec-draft-type-k ").Append(p.DraftK);
+        sb.Append(" --spec-draft-type-v ").Append(p.DraftV);
+      }
+    }
+    // Встроенная MTP целевой модели (MTP/nextn-тензоры в самой модели): draft-mtp без --spec-draft-model.
+    else if (p.MtpAvailable && p.MtpChecked && g.HasMtp)
     {
       int dMax = p.DraftMax;
       int dMin = Math.Min(p.DraftMin, dMax);

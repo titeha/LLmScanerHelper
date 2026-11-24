@@ -115,4 +115,69 @@ public class BuildCommandTests
 
     Assert.Contains("--alias \"My_Model\"", cmd);
   }
+
+  // ==================== E3: внешняя MTP-голова (эмиссия по типу) ====================
+
+  [Fact]
+  public void ExternalHead_Mtp_EmitsDraftMtpWithDraftModelAndKvTypes()
+  {
+    var gguf = Gguf();
+    var p = new LlamaServerParams
+    {
+      ExternalMtpHeadKind = ExternalMtpHeadKind.Mtp,
+      ExternalMtpHeadPath = @"G:\Models\bartowski\Ornith-1.5-9B\mtp-Ornith-1.5-9B-head-Q8_0.gguf",
+    };
+    string cmd = LlamaServerCommandBuilder.Build(p, gguf, ModelPath);
+
+    Assert.Contains("--spec-type draft-mtp", cmd);
+    Assert.Contains("--spec-draft-model \"G:\\Models\\bartowski\\Ornith-1.5-9B\\mtp-Ornith-1.5-9B-head-Q8_0.gguf\"", cmd);
+    Assert.Contains("--spec-draft-type-k q8_0", cmd);
+    Assert.Contains("--spec-draft-type-v q8_0", cmd);
+  }
+
+  [Fact]
+  public void ExternalHead_Draft_EmitsDraftSimpleWithoutKvTypes()
+  {
+    var gguf = Gguf();
+    var p = new LlamaServerParams
+    {
+      ExternalMtpHeadKind = ExternalMtpHeadKind.Draft,
+      ExternalMtpHeadPath = @"G:\Models\test\my-draft-head.gguf",
+    };
+    string cmd = LlamaServerCommandBuilder.Build(p, gguf, ModelPath);
+
+    Assert.Contains("--spec-type draft-simple", cmd);
+    Assert.Contains("--spec-draft-model \"G:\\Models\\test\\my-draft-head.gguf\"", cmd);
+    // draft-simple не использует cache_type_k/v — KV-типов быть не должно.
+    Assert.DoesNotContain("--spec-draft-type-k", cmd);
+    Assert.DoesNotContain("--spec-draft-type-v", cmd);
+  }
+
+  [Fact]
+  public void ExternalHead_Unknown_DoesNotEmitSpecFlags()
+  {
+    var gguf = Gguf();
+    // Голова есть (путь непустой), но тип не определён (Unknown): эмиссии быть не должно.
+    var p = new LlamaServerParams
+    {
+      ExternalMtpHeadKind = ExternalMtpHeadKind.Unknown,
+      ExternalMtpHeadPath = @"G:\Models\test\unreadable-head.gguf",
+    };
+    string cmd = LlamaServerCommandBuilder.Build(p, gguf, ModelPath);
+
+    Assert.DoesNotContain("--spec-type", cmd);
+    Assert.DoesNotContain("--spec-draft-model", cmd);
+  }
+
+  [Fact]
+  public void NoExternalHead_Default_DoesNotEmitDraftModel_BaselineUnchanged()
+  {
+    // Инвариант CONTEXT §5.3: нейтральные дефолты (Unknown / пустой путь) не меняют строку.
+    var gguf = Gguf();
+    var p = new LlamaServerParams();
+    string cmd = LlamaServerCommandBuilder.Build(p, gguf, ModelPath);
+
+    Assert.DoesNotContain("--spec-draft-model", cmd);
+    Assert.DoesNotContain("--spec-type", cmd);
+  }
 }

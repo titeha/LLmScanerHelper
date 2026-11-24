@@ -90,6 +90,10 @@ namespace LlmScanHelper.ViewModels
       FrequencyPenalty = FrequencyPenalty, Seed = Seed,
       MtpAvailable = MtpAvailable, MtpChecked = MtpChecked, DraftMax = DraftMax, DraftMin = DraftMin,
       DraftP = DraftP, DraftK = DraftK, DraftV = DraftV,
+      // E3: тип и путь внешней MTP-головы из выбранной модели (E2: сканер определяет тип по
+      // заголовку GGUF и кэширует в ModelEntry). Путь — лучший кандидат (ExternalMtpHeadPaths упорядочен).
+      ExternalMtpHeadKind = SelectedModel?.ExternalMtpHeadKind ?? ExternalMtpHeadKind.Unknown,
+      ExternalMtpHeadPath = SelectedModel?.ExternalMtpHeadPaths is { Count: > 0 } hs ? hs[0] : "",
       ReasoningMode = ReasoningMode, ReasoningPreserve = ReasoningPreserve, ReasonBudget = ReasonBudget,
       ReasonBudgetMessage = ReasonBudgetMessage,
       ContextConfig = BuildContextConfig(),

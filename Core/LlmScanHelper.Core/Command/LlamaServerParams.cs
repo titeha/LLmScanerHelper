@@ -77,6 +77,13 @@ public sealed record LlamaServerParams
   public string DraftK { get; init; } = "q8_0";
   public string DraftV { get; init; } = "q8_0";
 
+  // MTP — внешняя draft-голова (E2/E3). Тип определяется сканером по заголовку GGUF головы
+  // (ModelEntry.ExternalMtpHeadKind) и кэшируется там; путь — лучший кандидат из
+  // ModelEntry.ExternalMtpHeadPaths. Дефолты (Unknown / пустой путь) НЕ меняют строку команды
+  // относительно baseline (инвариант CONTEXT §5.3): без прикреплённой головы эмиссия не меняется.
+  public ExternalMtpHeadKind ExternalMtpHeadKind { get; init; } = ExternalMtpHeadKind.Unknown;
+  public string ExternalMtpHeadPath { get; init; } = "";
+
   // Reasoning
   public string ReasoningMode { get; init; } = AppDefaults.DefaultReasoningMode;
   // --reasoning-preserve: Default → не эмитировать (дефолт runtime — enabled); On/Off →
