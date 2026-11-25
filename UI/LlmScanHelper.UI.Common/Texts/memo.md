@@ -121,6 +121,11 @@ N == block_count, а тензоры часто содержат nextn/mtp. Пр�
 нормальный --fit-target. Дефолты llama.cpp для MTP: draft max=3,
 draft min=0. min никогда не должен быть > max.
 
+**Внешняя MTP-голова** — отдельный файл рядом с моделью (mtp-*, draft-*),
+у которого нет встроенного nextn; поэтому её тип (draft-mtp или draft-simple)
+сканер определяет по заголовку GGUF, а не по имени, и привязывает по папке
+(голова и основная модель лежат в одной папке).
+
 **Reasoning** детектим по чат-шаблону (enable_thinking/reasoning) и тегам.
 Режим — 3-позиционный: on → --reasoning on, off → --reasoning off,
 auto → флаг не передаётся (дефолт runtime — auto, решает по шаблону).
