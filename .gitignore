@@ -40,6 +40,7 @@ TestResults/
 *.ipch
 *.vcxproj.filters
 *.vs/
+.vscode/
 
 # OS
 .DS_Store
