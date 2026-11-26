@@ -23,13 +23,13 @@
 
   <ItemGroup>
     <!-- memo.md в UI.Common; Link задаёт avares://LLMScanHelper/... -->
-    <AvaloniaResource Include="W:\Projects\Windows\LLMScanHelper\UI\LlmScanHelper.UI.Common\Texts\memo.md" Link="Texts\memo.md" />
+    <AvaloniaResource Include="..\LlmScanHelper.UI.Common\Texts\memo.md" Link="Texts\memo.md" />
   </ItemGroup>
 
 
 
   <ItemGroup>
-    <ProjectReference Include="W:\Projects\Windows\LLMScanHelper\UI\LlmScanHelper.UI.Common\LlmScanHelper.UI.Common.csproj" />
-    <ProjectReference Include="W:\Projects\Windows\LLMScanHelper\Core\LlmScanHelper.Core\LlmScanHelper.Core.csproj" />
+    <ProjectReference Include="..\LlmScanHelper.UI.Common\LlmScanHelper.UI.Common.csproj" />
+    <ProjectReference Include="..\..\Core\LlmScanHelper.Core\LlmScanHelper.Core.csproj" />
   </ItemGroup>
 </Project>
