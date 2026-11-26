@@ -191,7 +191,7 @@ namespace LlmScanHelper.ViewModels
       ms.ReasoningPreserve = ReasoningPreserve;
       ms.ReasoningEffort = ReasoningEffort;
 
-      // F6: по-модельные серверные параметры — пишем текущие VM-значения в профиль модели.
+      // F6 (L1/D1): по-модельные серверные параметры — пишем текущие VM-значения в профиль модели.
       // int? записываем через «0 → null», чтобы нейтральный дефолт не менял строку (CONTEXT §5.3).
       ms.Mode = ContextMode;
       ms.PerSlotContextLimit = PerSlotContextLimit > 0 ? PerSlotContextLimit : null;
@@ -212,6 +212,24 @@ namespace LlmScanHelper.ViewModels
       ms.PresencePenalty = PresencePenalty;
       ms.FrequencyPenalty = FrequencyPenalty;
       ms.Seed = Seed;
+
+      // D2 (L2/D2): выгрузка хост-тензоров на GPU — tri-state по-модельно в профиль модели.
+      ms.OpOffload = OpOffload;
+
+      // D3: кэш MoE-экспертов в CPU — по-модельно в профиль модели (нейтральные дефолты).
+      ms.MoeCacheMiB = MoeCacheMiB;
+      ms.CpuMoe = CpuMoe;
+      ms.NCpuMoe = NCpuMoe;
+
+      // D4: RoPE / YaRN — по-модельно в профиль модели (нейтральные дефолты: "" / null / 0).
+      ms.RopeScaling = RopeScaling;
+      ms.RopeScale = RopeScale;
+      ms.YarnOrigCtx = YarnOrigCtx;
+      // Продвинутые: дефолт UI -1 = «не эмитировать» → в профиле null (чистый settings.json).
+      ms.YarnExtFactor = YarnAdvancedToParam(YarnExtFactor);
+      ms.YarnAttnFactor = YarnAdvancedToParam(YarnAttnFactor);
+      ms.YarnBetaSlow = YarnAdvancedToParam(YarnBetaSlow);
+      ms.YarnBetaFast = YarnAdvancedToParam(YarnBetaFast);
     }
   }
 }

@@ -189,4 +189,160 @@ public class ModelSettingsWiringTests
     // READ отдельно: ApplyModelProfile должно читать поле из профиля модели в VM-свойство.
     Assert.Equal(value, ApplyFromStore(msField, vmProp, value));
   }
+
+  // ==================== D2: --op-offload / --no-op-offload (roundtrip, C3-хелпер) ====================
+
+  [Fact]
+  public void OpOffload_Off_RoundTrip_EmitsNoOpOffload()
+  {  // Off → SaveNow → новый store → Apply → ToParams → строка.
+    var (command, _) = RoundTrip("OpOffload", "OpOffload", TriStateFlag.Off);
+    Assert.DoesNotContain("(сначала выбери модель)", command);
+    Assert.Contains("--no-op-offload", command);
+    Assert.DoesNotContain("--op-offload", command);
+  }
+
+  [Fact]
+  public void OpOffload_On_RoundTrip_EmitsOpOffload()
+  {
+    var (command, _) = RoundTrip("OpOffload", "OpOffload", TriStateFlag.On);
+    Assert.DoesNotContain("(сначала выбери модель)", command);
+    Assert.Contains("--op-offload", command);
+    Assert.DoesNotContain("--no-op-offload", command);
+  }
+
+  [Fact]
+  public void OpOffload_Default_RoundTrip_Not_Emitted()
+  {
+    var (command, _) = RoundTrip("OpOffload", "OpOffload", TriStateFlag.Default);
+    Assert.DoesNotContain("(сначала выбери модель)", command);
+    Assert.DoesNotContain("--op-offload", command);
+    Assert.DoesNotContain("--no-op-offload", command);
+  }
+
+  // ==================== D3: --moe-cache-mib / --cpu-moe / --n-cpu-moe (roundtrip) ================
+
+  [Fact]
+  public void MoeCacheMiB_Combined_CpuMoe_RoundTrip_EmitsBoth()
+  {
+    // D3 (acceptance п.5): MoeCacheMiB=4096 + CpuMoe=true → SaveNow → новый store → Apply →
+    // ToParams → строка содержит оба флага.
+    string tmp = TempFile();
+    try
+    {
+      var vm1 = TestVm.New();
+      vm1.UseSettingsStoreForTest(new SettingsStore(tmp));
+      VmProp("MoeCacheMiB").SetValue(vm1, 4096);
+      VmProp("CpuMoe").SetValue(vm1, true);
+      vm1._currentPath = ModelPath;
+      vm1.FlushPendingSave();
+
+      var vm2 = TestVm.New();
+      var store2 = new SettingsStore(tmp);
+      store2.Load();
+      vm2.UseSettingsStoreForTest(store2);
+      LoadProfile(vm2);
+      string command = vm2.BuildCommand(ModelPath);
+
+      Assert.DoesNotContain("(сначала выбери модель)", command);
+      Assert.Contains("--moe-cache-mib 4096", command);
+      Assert.Contains("--cpu-moe", command);
+    }
+    finally { if (File.Exists(tmp)) File.Delete(tmp); }
+  }
+
+  [Fact]
+  public void MoeCacheMiB_RoundTrip_EmitsMiBOnly()
+  {
+    // MoeCacheMiB=2048 (отдельно) → --moe-cache-mib 2048; --cpu-moe / --n-cpu-moe НЕ эмитируются.
+    var (command, _) = RoundTrip("MoeCacheMiB", "MoeCacheMiB", 2048);
+    Assert.DoesNotContain("(сначала выбери модель)", command);
+    Assert.Contains("--moe-cache-mib 2048", command);
+    Assert.DoesNotContain("--cpu-moe", command);
+    Assert.DoesNotContain("--n-cpu-moe", command);
+  }
+
+  [Fact]
+  public void CpuMoe_RoundTrip_EmitsCpuMoeOnly()
+  {
+    // CpuMoe=true (отдельно) → --cpu-moe; --moe-cache-mib / --n-cpu-moe НЕ эмитируются.
+    var (command, _) = RoundTrip("CpuMoe", "CpuMoe", true);
+    Assert.DoesNotContain("(сначала выбери модель)", command);
+    Assert.Contains("--cpu-moe", command);
+    Assert.DoesNotContain("--moe-cache-mib", command);
+    Assert.DoesNotContain("--n-cpu-moe", command);
+  }
+
+  // ==================== D4: --rope-scaling / --rope-scale / --yarn-orig-ctx (roundtrip) ==========
+
+  [Fact]
+  public void YaRN_FullSet_RoundTrip_EmitsYarnScaleOrigCtx()
+  {
+    // D4 (acceptance п.5): RopeScaling=yarn, RopeScale=2.0, YarnOrigCtx=32768 → SaveNow → новый
+    // store → Apply → ToParams → строка содержит все три флага. Значение 2.0 эмитируется как «2».
+    string tmp = TempFile();
+    try
+    {
+      var vm1 = TestVm.New();
+      vm1.UseSettingsStoreForTest(new SettingsStore(tmp));
+      VmProp("RopeScaling").SetValue(vm1, "yarn");
+      VmProp("RopeScale").SetValue(vm1, 2.0);
+      VmProp("YarnOrigCtx").SetValue(vm1, 32768);
+      vm1._currentPath = ModelPath;
+      vm1.FlushPendingSave();
+
+      var vm2 = TestVm.New();
+      var store2 = new SettingsStore(tmp);
+      store2.Load();
+      vm2.UseSettingsStoreForTest(store2);
+      LoadProfile(vm2);
+      string command = vm2.BuildCommand(ModelPath);
+
+      Assert.DoesNotContain("(сначала выбери модель)", command);
+      Assert.Contains("--rope-scaling yarn", command);
+      Assert.Contains("--rope-scale 2", command);
+      Assert.Contains("--yarn-orig-ctx 32768", command);
+    }
+    finally { if (File.Exists(tmp)) File.Delete(tmp); }
+  }
+
+  [Fact]
+  public void RopeScale_RoundTrip_SubstitutesYarnType()
+  {
+    // Масштаб задан, тип нет → подстановка yarn (acceptance п.2).
+    var (command, _) = RoundTrip("RopeScale", "RopeScale", 3.0);
+    Assert.DoesNotContain("(сначала выбери модель)", command);
+    Assert.Contains("--rope-scaling yarn", command);
+    Assert.Contains("--rope-scale 3", command);
+  }
+
+  [Fact]
+  public void YaRN_AllNeutral_RoundTrip_EmitsNothing()
+  {
+    // Нейтральные дефолты → в строке нет ни одного YaRN-флага.
+    var (command, _) = RoundTrip("YarnOrigCtx", "YarnOrigCtx", 0);
+    Assert.DoesNotContain("(сначала выбери модель)", command);
+    Assert.DoesNotContain("--rope-scaling", command);
+    Assert.DoesNotContain("--rope-scale", command);
+    Assert.DoesNotContain("--yarn-orig-ctx", command);
+  }
+
+  [Fact]
+  public void YaRN_Advanced_MinusOne_RoundTrip_NotEmitted()
+  {
+    // Продвинутые: дефолт UI -1 = «не эмитировать» → в ToParams null → флагов нет.
+    var (command, _) = RoundTrip("YarnExtFactor", "YarnExtFactor", -1.0);
+    Assert.DoesNotContain("(сначала выбери модель)", command);
+    Assert.DoesNotContain("--yarn-ext-factor", command);
+    Assert.DoesNotContain("--yarn-attn-factor", command);
+    Assert.DoesNotContain("--yarn-beta-slow", command);
+    Assert.DoesNotContain("--yarn-beta-fast", command);
+  }
+
+  [Fact]
+  public void YaRN_Advanced_Set_RoundTrip_Emits()
+  {
+    var (command, _) = RoundTrip("YarnBetaFast", "YarnBetaFast", 20.0);
+    Assert.DoesNotContain("(сначала выбери модель)", command);
+    Assert.Contains("--yarn-beta-fast 20", command);
+  }
 }

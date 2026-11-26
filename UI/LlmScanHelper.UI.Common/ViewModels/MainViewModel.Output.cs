@@ -75,6 +75,9 @@ namespace LlmScanHelper.ViewModels
       LayerEstimateText = LayerEstimateFormatter.Format(est);
     }
 
+    // D4: продвинутые YaRN — дефолт UI (-1) = «не эмитировать» → в билдер/настройки null.
+    private static double? YarnAdvancedToParam(double? v) => v == -1 ? null : v;
+
     // Собирает record для LlamaServerCommandBuilder из свойств VM (один к одному).
     internal LlamaServerParams ToParams() => new()
     {
@@ -91,8 +94,13 @@ namespace LlmScanHelper.ViewModels
       FrequencyPenalty = FrequencyPenalty, Seed = Seed,
       MtpAvailable = MtpAvailable, MtpChecked = MtpChecked, DraftMax = DraftMax, DraftMin = DraftMin,
       DraftP = DraftP, DraftK = DraftK, DraftV = DraftV, ExternalMtpHeadPath = ExternalMtpHeadPath,
-      ReasoningMode = ReasoningMode, ReasoningPreserve = ReasoningPreserve, ReasonBudget = ReasonBudget,
+      ReasoningMode = ReasoningMode, ReasoningPreserve = ReasoningPreserve, OpOffload = OpOffload,
+      MoeCacheMiB = MoeCacheMiB, CpuMoe = CpuMoe, NCpuMoe = NCpuMoe, ReasonBudget = ReasonBudget,
       ReasonBudgetMessage = ReasonBudgetMessage,
+      RopeScaling = RopeScaling, RopeScale = RopeScale, YarnOrigCtx = YarnOrigCtx,
+      // Продвинутые: дефолт UI -1 = «не эмитировать» → в билдер/настройки null.
+      YarnExtFactor = YarnAdvancedToParam(YarnExtFactor), YarnAttnFactor = YarnAdvancedToParam(YarnAttnFactor),
+      YarnBetaSlow = YarnAdvancedToParam(YarnBetaSlow), YarnBetaFast = YarnAdvancedToParam(YarnBetaFast),
       ContextConfig = BuildContextConfig(),
       Gpus = _gpus, ReserveComputeGiB = ReserveComputeGiB, ReserveDesktopGiB = ReserveDesktopGiB,
       SelectedModelDisplayName = SelectedModel?.DisplayName ?? "",

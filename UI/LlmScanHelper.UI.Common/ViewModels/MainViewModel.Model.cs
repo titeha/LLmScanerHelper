@@ -81,6 +81,139 @@ namespace LlmScanHelper.ViewModels
       set { if (Set(ref _reasoningPreserve, value)) SaveSoon(); }
     }
 
+    // D2: выгрузка хост-тензоров (эмбеддинги/output_norm) на GPU. Tri-state (Default/On/Off),
+    // по-модельно. Unknown-подобных состояний нет — Default/On/Off прямо эмитятся билдером.
+    private TriStateFlag _opOffload = TriStateFlag.Default;
+    public TriStateFlag OpOffload
+    {
+      get => _opOffload;
+      set { if (Set(ref _opOffload, value)) SaveSoon(); }
+    }
+
+    // D3: кэш MoE-экспертов в CPU (--moe-cache-mib / --cpu-moe / --n-cpu-moe). По-модельно.
+    // Нейтральные дефолты (null / false) → эмиссия «ничего» (см. builder). SaveSoon — отложенное
+    // сохранение в профиль модели.
+    private int? _moeCacheMiB;
+    public int? MoeCacheMiB
+    {
+      get => _moeCacheMiB;
+      set { if (Set(ref _moeCacheMiB, value)) SaveSoon(); }
+    }
+    private bool _cpuMoe;
+    public bool CpuMoe
+    {
+      get => _cpuMoe;
+      set { if (Set(ref _cpuMoe, value)) SaveSoon(); }
+    }
+    private int? _ncpuMoe;
+    public int? NCpuMoe
+    {
+      get => _ncpuMoe;
+      set { if (Set(ref _ncpuMoe, value)) SaveSoon(); }
+    }
+
+    // D3: координация UI-комбо «Эксперты в CPU» (3 состояния) → CpuMoe + NCpuMoe. Это UI-координация:
+    //   0 = авто → CpuMoe=false, NCpuMoe=null (ничего не эмитируется);
+    //   1 = все  → CpuMoe=true, NCpuMoe=null (--cpu-moe);
+    //   2 = первые N → CpuMoe=true, NCpuMoe=NCpuMoe (--cpu-moe --n-cpu-moe N).
+    // В профиль модели сериализуется только CpuMoe/NCpuMoe (см. ModelSettings), это свойство — нет.
+    private int _moeCoeMode = 0;
+    public int MoeCoeMode
+    {
+      get => _moeCoeMode;
+      set
+      {
+        if (_moeCoeMode == value) return;
+        _moeCoeMode = value;
+        switch (value)
+        {
+          case 1: NCpuMoe = null; CpuMoe = true; break;   // все
+          case 2: CpuMoe = true; break;                    // первые N (число — из NCpuMoe)
+          default: NCpuMoe = null; CpuMoe = false; break;  // авто
+        }
+        Set(ref _isMoeFirstNEnabled, value == 2);
+      }
+    }
+    // UI: поле N активно только в режиме «первые N» (MoeCoeMode == 2). Производное, по-модельно не
+    // хранится — только для включения числового поля N в интерфейсе.
+    private bool _isMoeFirstNEnabled;
+    public bool IsMoeFirstNEnabled
+    {
+      get => _isMoeFirstNEnabled;
+      set => Set(ref _isMoeFirstNEnabled, value);
+    }
+
+    // D4: RoPE / YaRN (по-модельно). Нейтральные дефолты ("" / null / 0) → эмиссия «ничего» (см. builder).
+    // SaveSoon — отложенное сохранение в профиль модели. Порядок свойств = порядок в ModelSettings.
+    private string _ropeScaling = "";
+    public string RopeScaling
+    {
+      get => _ropeScaling;
+      set { if (Set(ref _ropeScaling, value)) SaveSoon(); }
+    }
+    private double? _ropeScale;
+    public double? RopeScale
+    {
+      get => _ropeScale;
+      set { if (Set(ref _ropeScale, value)) SaveSoon(); }
+    }
+    // D4: строковое представление комбо «масштаб RoPE» (привязано по Text к IsEditable-комбо).
+    // «по умолчанию»/пусто ↔ null; иначе парсится в RopeScale. Формат «0.##» как у билдера
+    // (RopeScale = 2.0 → «2» → строка «--rope-scale 2»). Изменяется только при правке юзером;
+    // при загрузке профиля _ropeScaleText ставится напрямую в ApplyModelProfile.
+    private string _ropeScaleText = "по умолчанию";
+    public string RopeScaleText
+    {
+      get => _ropeScaleText;
+      set
+      {
+        if (string.Equals(_ropeScaleText, value, StringComparison.Ordinal))
+          return;
+        _ropeScaleText = value;
+        _ropeScale = TryParseRopeScale(value);   // напрямую: комбо связанно по RopeScaleText, не по RopeScale
+        Set(ref _ropeScaleText, value);
+        SaveSoon();
+      }
+    }
+    private static double? TryParseRopeScale(string? value) =>
+      string.IsNullOrWhiteSpace(value) || value == "по умолчанию"
+        ? (double?)null
+        : double.TryParse(value, System.Globalization.NumberStyles.Any,
+            System.Globalization.CultureInfo.InvariantCulture, out var v) ? (double?)v : null;
+    private static string RopeScaleToText(double? v) =>
+      v.HasValue ? v.Value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) : "по умолчанию";
+    private int _yarnOrigCtx;
+    public int YarnOrigCtx
+    {
+      get => _yarnOrigCtx;
+      set { if (Set(ref _yarnOrigCtx, value)) SaveSoon(); }
+    }
+    // Продвинутые YaRN: дефолт -1 = «не эмитировать» (конвенция UI; в билдер/настройки приходит null).
+    private double? _yarnExtFactor = -1;
+    public double? YarnExtFactor
+    {
+      get => _yarnExtFactor;
+      set { if (Set(ref _yarnExtFactor, value)) SaveSoon(); }
+    }
+    private double? _yarnAttnFactor = -1;
+    public double? YarnAttnFactor
+    {
+      get => _yarnAttnFactor;
+      set { if (Set(ref _yarnAttnFactor, value)) SaveSoon(); }
+    }
+    private double? _yarnBetaSlow = -1;
+    public double? YarnBetaSlow
+    {
+      get => _yarnBetaSlow;
+      set { if (Set(ref _yarnBetaSlow, value)) SaveSoon(); }
+    }
+    private double? _yarnBetaFast = -1;
+    public double? YarnBetaFast
+    {
+      get => _yarnBetaFast;
+      set { if (Set(ref _yarnBetaFast, value)) SaveSoon(); }
+    }
+
     // Effort: строка (серверный список или произвольное значение). Пусто = не задан.
     private string _reasoningEffort = "";
     public string ReasoningEffort
@@ -264,7 +397,28 @@ namespace LlmScanHelper.ViewModels
 
         // Способности preserve/effort — мапим из профиля модели (дефолты нейтральны: Default / "").
         _reasoningPreserve = ms.ReasoningPreserve;
+        // D2: выгрузка хост-тензоров на GPU — tri-state по-модельно из профиля модели.
+        _opOffload = ms.OpOffload;
+
+        // D3: кэш MoE-экспертов в CPU — по-модельно из профиля модели (нейтральные дефолты).
+        _moeCacheMiB = ms.MoeCacheMiB;
+        _cpuMoe = ms.CpuMoe;
+        _ncpuMoe = ms.NCpuMoe;
+        // UI-координация комбо «эксперты в CPU» — через backing-поле (без SaveSoon при загрузке).
+        _moeCoeMode = ms.NCpuMoe is { } && ms.CpuMoe ? 2 : ms.CpuMoe ? 1 : 0;
+        _isMoeFirstNEnabled = _moeCoeMode == 2;
         _reasoningEffort = string.IsNullOrWhiteSpace(ms.ReasoningEffort) ? "" : ms.ReasoningEffort;
+
+        // D4: RoPE / YaRN — по-модельно из профиля модели (нейтральные дефолты: "" / null / 0).
+        _ropeScaling = ms.RopeScaling ?? "";
+        _ropeScale = ms.RopeScale;
+        _ropeScaleText = RopeScaleToText(ms.RopeScale);
+        _yarnOrigCtx = ms.YarnOrigCtx;
+        // Продвинутые: null в профиле — дефолт UI -1 (поле показывает «-1»).
+        _yarnExtFactor = ms.YarnExtFactor ?? -1;
+        _yarnAttnFactor = ms.YarnAttnFactor ?? -1;
+        _yarnBetaSlow = ms.YarnBetaSlow ?? -1;
+        _yarnBetaFast = ms.YarnBetaFast ?? -1;
 
         ReasoningMode = ReasoningModeOptions.Contains(ms.ReasoningMode)
           ? ms.ReasoningMode

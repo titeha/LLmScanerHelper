@@ -108,6 +108,29 @@ namespace LlmScanHelper.Texts
       "Включено по умолчанию, если число слотов (-np) равно auto (-1 → сервер ставит 4 слота и включает unified KV).\n" +
       "При включённом unified KV каждый слот может использовать весь пул; при выключенном пул делится между слотами (и округляется до кратного 256*число_слотов). Дефолт: enabled.";
 
+    public const string RopeScaling =
+      "--rope-scaling none|linear|yarn: тип масштабирования RoPE (как обрабатывается частота позиций).\n"
+      + "«по умолчанию» — из GGUF модели; если там нет — linear. none — отключает масштабирование (freq_scale=1).\n"
+      + "yarn — включает YaRN — интерполяцию/экстраполяцию для расширения контекста. common/arg.cpp:2285-2293.";
+    public const string RopeScale =
+      "--rope-scale N (N > 1): масштаб RoPE — rope_freq_scale = 1/N. Расширяет «видимый» контекст в N раз за счет частот.\n"
+      + "ВАЖНО: флаг МЕНЯЕТ только частоты RoPE, а НЕ поднимает -c (размер буфера). Токенов реально не станет, пока -c не поднят\n"
+      + "(ориентир: -c ≈ N × orig-ctx). При заданном масштабез явного типа подставляется --rope-scaling yarn. common/arg.cpp:2294-2300.";
+    public const string YarnOrigCtx =
+      "--yarn-orig-ctx N: «истинный» обучающий контекст модели для YaRN (default: из модели, 0 = из модели).\n"
+      + "Используется сервером для расчета масштаба коррекции YaRN. Задавайте равным реальною контексту, на котором модель обучалась.\n"
+      + "common/arg.cpp:2316-2321.";
+    public const string YarnAdvanced =
+      "Свёрнутая группа продвинутых параметров YaRN (по умолчанию -1 = не эмитировать, берет дефолты сервера).";
+    public const string YarnExtFactor =
+      "--yarn-ext-factor N: доля экстраполяции в коррекции YaRN (default: из модели, -1 = не эмитировать). common/arg.cpp:2323-2328.";
+    public const string YarnAttnFactor =
+      "--yarn-attn-factor N: масштаб фактора внимания в YaRN (mscale; default: из модели, -1 = не эмитировать). common/arg.cpp:2330-2335.";
+    public const string YarnBetaSlow =
+      "--yarn-beta-slow N: «медленная» граница размерностей в YaRN (default: из модели, -1 = не эмитировать). common/arg.cpp:2337-2342.";
+    public const string YarnBetaFast =
+      "--yarn-beta-fast N: «быстрая» граница размерностей в YaRN (default: из модели, -1 = не эмитировать). common/arg.cpp:2344-2348.";
+
     public const string KvK =
       "--cache-type-k: тип квантования K-кэша.\n" +
       "q8_0 — рабочий компромисс; q4_0 экономит память, но на длинном контексте\n" +
@@ -120,12 +143,26 @@ namespace LlmScanHelper.Texts
     public const string KvOffload =
       "--kv-offload: выгрузка KV-кэш'а на CPU (RAM), когда не хватает VRAM.\n" +
       "Отдельно от выгрузки весов на GPU — держит в оперативе именно KV-кэш, а не веса модели. Дефолт: enabled.";
+    public const string OpOffload =
+      "--op-offload / --no-op-offload: выгрузка хост-операций (эмбеддинги, output_norm) на GPU.\n" +
+      "По умолчанию хостовые операции выполняются GPU-бэкендом; «по умолчанию» — не менять (сервер сам включает).\n" +
+      "Выключение переводит их обратно на CPU. Отдельно от выгрузки KV-кэша. common/arg.cpp:2908-2914.";
     public const string CacheRam =
       "--cache-ram N: максимальный размер кэш-буфера в MiB в RAM (backed cache), НЕ активный GPU KV-кэш.\n" +
       "Отдельный RAM-буфер для кэширования — не путать с активным KV-кэшем на GPU и с prompt cache. Дефолт 8192 MiB; -1 = без лимита; 0 = отключить.";
     public const string CacheIdleSlots =
       "--cache-idle-slots / --no-cache-idle-slots: сохранять свободные (idle) слоты в prompt cache при новой задаче и очищать их при использовании unified KV.\n" +
       "Кэш idle-слотов — это RAM-backed буфер (требует --cache-ram); отличается и от активного GPU KV-кэша, и от обычного prompt cache. Дефолт: enabled.";
+
+    public const string MoeCacheMiB =
+      "--moe-cache-mib N: размер кэша в MiB для MoE-экспертов, удерживаемых на CPU (gpu_cache_size в CPU).\n" +
+      "Оптимальный компромисс для MoE-моделей: часть весов экспертов на CPU, но с кэшом для скорости. 0 (или поле не заполнено) — без кэша; отрицательное значение — ошибка. Требует включения MoE в CPU («Эксперты в CPU»). common/arg.cpp:2728-2736.";
+    public const string CpuMoe =
+      "Эксперты в CPU: как распределить MoE-эксперты между GPU и CPU.\n" +
+      "«Авто» — всё по умолчанию (эксперты на GPU, кэш не задаётся); «Все» — все MoE-эксперты на CPU (--cpu-moe); «Первые N» — только первые N слоёв MoE на CPU (--n-cpu-moe N).\n" +
+      "Включение MoE в CPU отключает pipeline parallelism (llama-context.cpp) и отключает --fit: приложение предупредит, но не упадёт. common/arg.cpp:2711-2719.";
+    public const string NCpuMoe =
+      "«Первые N» (выбор в комбо «Эксперты в CPU»): только первые N слоёв MoE-экспертов удерживаются на CPU (--n-cpu-moe N), остальные — на GPU. N — неотрицательное число слоёв; в сочетании с --moe-cache-mib кэшится именно CPU-часть экспертов. common/arg.cpp:2718-2719.";
     public const string CtxCheckpoints =
       "--ctx-checkpoints / --swa-checkpoints N: максимум контекстных чекпоинтов на один слот.\n" +
       "Дефолт сервера: 32.";

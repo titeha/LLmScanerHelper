@@ -65,6 +65,11 @@ namespace LlmScanHelper.Models.Command
     public const string NoKvOffload = "--no-kv-offload";
     /// <summary>Короткий алиас --no-kv-offload.</summary>
     public const string NoKvOffloadShort = "-nkvo";
+    /// <summary>Выгрузка хост-операций (эмбеддинги/output_norm) на GPU.
+    /// common/arg.cpp:2908-2914; дефолт llama.cpp — включено.</summary>
+    public const string OpOffload = "--op-offload";
+    /// <summary>Отрицание --op-offload.</summary>
+    public const string NoOpOffload = "--no-op-offload";
     /// <summary>Максимум контекстных чекпоинтов на слот (default: 32).</summary>
     public const string CtxCheckpoints = "--ctx-checkpoints";
     /// <summary>Короткий алиас --ctx-checkpoints.</summary>
@@ -75,6 +80,32 @@ namespace LlmScanHelper.Models.Command
     public const string CheckpointMinStep = "--checkpoint-min-step";
     /// <summary>Короткий алиас --checkpoint-min-step.</summary>
     public const string CheckpointMinStepShort = "-cms";
+    /// <summary>Размер GPU-кэша в MiB для MoE-экспертов в CPU (default: из модели).
+    //  common/arg.cpp:2728-2736; value < 0 → исключение. Для MoE-экспертов в CPU (см. CpuMoe/NCpuMoe).</summary>
+    public const string MoeCacheMiB = "--moe-cache-mib";
+    /// <summary>Все MoE-эксперты в CPU. common/arg.cpp:2711-2712.</summary>
+    public const string CpuMoe = "--cpu-moe";
+    /// <summary>Только первые N слоёв MoE-экспертов в CPU. common/arg.cpp:2718-2719.</summary>
+    public const string NCpuMoe = "--n-cpu-moe";
+
+    // ── RoPE / YaRN ────────────────────────────────────────────────────
+    /// <summary>Тип масштабирование RoPE {none,linear,yarn}. common/arg.cpp:2285-2293.
+    /// Без CLI — из GGUF, а если и там нет — linear (src/llama-model.cpp:1571-1574).</summary>
+    public const string RopeScaling = "--rope-scaling";
+    /// <summary>Масштаб RoPE: rope_freq_scale = 1/N («расширяет контекст в N раз»). Не меняет тип.
+    /// common/arg.cpp:2294-2300. При заданном масштабе без явного типа эмитится --rope-scaling yarn.</summary>
+    public const string RopeScale = "--rope-scale";
+    /// <summary>«Истинный» обучающий контекст для YaRN (default: из модели). common/arg.cpp:2316-2321.
+    /// --rope-scale не поднимает -c: токенов больше не станет, пока -c не поднят (-c ≈ N × orig-ctx).</summary>
+    public const string YarnOrigCtx = "--yarn-orig-ctx";
+    /// <summary>Доля экстраполяции для YaRN (0 = вся коррекция интерполяцией). common/arg.cpp:2323-2328.</summary>
+    public const string YarnExtFactor = "--yarn-ext-factor";
+    /// <summary>Масштаб magnitud'а внимания (mscale) для YaRN. common/arg.cpp:2330-2335.</summary>
+    public const string YarnAttnFactor = "--yarn-attn-factor";
+    /// <summary>Граница «медленных» размерностей коррекции YaRN. common/arg.cpp:2337-2342.</summary>
+    public const string YarnBetaSlow = "--yarn-beta-slow";
+    /// <summary>Граница «быстрых» размерностей коррекции YaRN. common/arg.cpp:2344-2348.</summary>
+    public const string YarnBetaFast = "--yarn-beta-fast";
 
     // ── Типы KV-кэша ───────────────────────────────────────────────────
     /// <summary>Тип KV-кэша для K (допустимые значения — KvCacheTypes.Allowed).</summary>

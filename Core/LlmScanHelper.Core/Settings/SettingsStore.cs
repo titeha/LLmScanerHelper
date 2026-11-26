@@ -139,6 +139,27 @@ namespace LlmScanHelper.Models.Settings
     public int? CacheRamMiB { get; set; }
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public TriStateFlag CacheIdleSlots { get; set; } = TriStateFlag.Default;
+    // D2: выгрузка хост-тензоров (эмбеддинги/output_norm) на GPU. По-модельно.
+    // Default → не эмитировать (дефолт llama.cpp — включён); On/Off → явно передать.
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public TriStateFlag OpOffload { get; set; } = TriStateFlag.Default;
+
+    // D3: кэш MoE-экспертов в CPU (--moe-cache-mib / --cpu-moe / --n-cpu-moe). По-модельно.
+    // Нейтральные дефолты (null / false) не эмитируются билдером — строка нового профиля не меняется.
+    public int? MoeCacheMiB { get; set; }
+    public bool CpuMoe { get; set; }
+    public int? NCpuMoe { get; set; }
+
+    // D4: RoPE / YaRN (--rope-scaling / --rope-scale / --yarn-orig-ctx / 4 продвинутых, по-модельно).
+    // Нейтральные дефолты ("" / null / 0) не эмитируются билдером — строка нового профиля не меняется
+    // (инвариант CONTEXT §5.3). Wire-up в ApplyModelProfile/FillModelSettings — ниже в VM.
+    public string RopeScaling { get; set; } = "";
+    public double? RopeScale { get; set; }
+    public int YarnOrigCtx { get; set; }
+    public double? YarnExtFactor { get; set; }
+    public double? YarnAttnFactor { get; set; }
+    public double? YarnBetaSlow { get; set; }
+    public double? YarnBetaFast { get; set; }
 
     // Нагрузка под модель (один набор на всё приложение → по-модельно).
     public int Batch { get; set; } = AppDefaults.DefaultBatch;

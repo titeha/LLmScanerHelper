@@ -33,11 +33,18 @@ public static class LlamaServerCommandBuilder
     }
   }
 
-  /// <summary>Эмитирует «flag значение», если значение задано (null → ничего).</summary>
+  /// <summary>Эмитирует «flag значение», если значение задано (null →).</summary>
   private static void AppendValue(StringBuilder sb, int? v, string flag)
   {
     if (v.HasValue)
       sb.Append(' ').Append(flag).Append(' ').Append(v.Value);
+  }
+
+  /// <summary>Эмитирует «flag значение» для double, если значение задано (null → «ничего»). Для продвинутых YaRN-флагов.</summary>
+  private static void AppendYarn(StringBuilder sb, double? v, string flag)
+  {
+    if (v.HasValue)
+      sb.Append(' ').Append(flag).Append(' ').Append(Num(v.Value));
   }
 
   public static string Build(LlamaServerParams p, GgufInfo? g, string modelPath)
@@ -102,6 +109,45 @@ public static class LlamaServerCommandBuilder
           sb.Append(" --tensor-split ").Append(a).Append(",").Append(b);
       }
     }
+
+    // D3: кэш MoE-экспертов в CPU (common/arg.cpp:2711-2736). В блоке устройств/раскладки, чтобы
+    // «cpu-moe / n-cpu-moe / moe-cache-mib» шли вместе с раскладкой -ngl/--tensor-split. Нейтральны:
+    //   --moe-cache-mib: только при mib > 0 (0 / null → дефолт — без лимита, не эмитируем);
+    //   --cpu-moe: только при true (false → серверный дефолт, не эмитируем);
+    //   --n-cpu-moe: только при заданном N (null → не эмитируем).
+    // Дефолты → «ничего», строка baseline не меняется (инвариант CONTEXT §5.3).
+    if (p.MoeCacheMiB is { } moeCacheMiB && moeCacheMiB > 0)
+      sb.Append(" ").Append(ServerFlags.MoeCacheMiB).Append(" ").Append(moeCacheMiB);
+    if (p.CpuMoe)
+      sb.Append(" ").Append(ServerFlags.CpuMoe);
+    if (p.NCpuMoe is { } nCpuMoe)
+      sb.Append(" ").Append(ServerFlags.NCpuMoe).Append(" ").Append(nCpuMoe);
+
+    // ── RoPE / YaRN (common/arg.cpp:2285-2348) ──
+    // Нейтральные дефолты → «ничего», строка baseline не меняется (инвариант CONTEXT §5.3).
+    //   --rope-scaling: при пустом типе (сервер берёт из GGUF/дефолт linear) — не эмитировать,
+    //     кроме случая с заданным масштабом (RopeScale): тогда подставляем yarn, иначе --rope-scale
+    //     при linear/дефолте не даёт YaRN. При явном типе — передать его как есть.
+    //   --rope-scale: только при заданном N (null → не эмитировать). Не поднимает -c (см. ToolTips).
+    //   --yarn-orig-ctx: только при N > 0. Продвинутые: только при не-null.
+    string ropeScaling = p.RopeScaling?.Trim() ?? "";
+    double? ropeScale = p.RopeScale;
+    if (ropeScale.HasValue)
+    {
+      string type = ropeScaling.Length > 0 ? ropeScaling : "yarn";
+      sb.Append(" ").Append(ServerFlags.RopeScaling).Append(' ').Append(type);
+      sb.Append(" ").Append(ServerFlags.RopeScale).Append(' ').Append(Num(ropeScale.Value));
+    }
+    else if (ropeScaling.Length > 0)
+    {
+      sb.Append(" ").Append(ServerFlags.RopeScaling).Append(' ').Append(ropeScaling);
+    }
+    if (p.YarnOrigCtx > 0)
+      sb.Append(" ").Append(ServerFlags.YarnOrigCtx).Append(' ').Append(p.YarnOrigCtx);
+    AppendYarn(sb, p.YarnExtFactor, ServerFlags.YarnExtFactor);
+    AppendYarn(sb, p.YarnAttnFactor, ServerFlags.YarnAttnFactor);
+    AppendYarn(sb, p.YarnBetaSlow, ServerFlags.YarnBetaSlow);
+    AppendYarn(sb, p.YarnBetaFast, ServerFlags.YarnBetaFast);
 
     // Контекст / слоты / unified KV (S2). При пустом ContextConfig — вывод из плоских полей
     // (совместимость с VM: дефолты воспроизводят baseline — всегда -c и -np).
@@ -245,6 +291,11 @@ public static class LlamaServerCommandBuilder
         }
       }
     }
+
+    // --op-offload / --no-op-offload: выгрузка хост-тензоров (эмбеддинги/output_norm) на GPU.
+    // Default → не эмитируем (дефолт llama.cpp — включён); On/Off → явно передать положение.
+    // common/arg.cpp:2908-2914. По-модельно (TriStateFlag в LlamaServerParams.OpOffload).
+    AppendTri(sb, p.OpOffload, ServerFlags.OpOffload, ServerFlags.NoOpOffload);
 
     return sb.ToString();
   }
