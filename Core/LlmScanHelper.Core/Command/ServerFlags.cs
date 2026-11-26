@@ -2,7 +2,7 @@ namespace LlmScanHelper.Models.Command
 {
   /// <summary>
   /// Имена флагов llama-server, которые проект эмитит или начнёт эмитировать.
-  /// Единственный источник значений — вывод `llama-server --help`, 0.4.1-dev / commit b49650adb;
+  /// Единственный источник значений — вывод `llama-server --help`, 0.9.0 / commit cd959bae9;
   /// каждое значение скопировано побайтово (включая дефисы). Длинное имя и короткий алиас —
   /// отдельные константы, чтобы S2 эмитил флаги, не дублируя строковые литералы в коде.
   /// </summary>
@@ -17,6 +17,10 @@ namespace LlmScanHelper.Models.Command
     public const string Alias = "--alias";
     /// <summary>Путь к мультимодальному проектору.</summary>
     public const string Mmproj = "--mmproj";
+    /// <summary>Способ загрузки весов {auto,none,mmap,mlock,mmap+mlock,dio} (`common/arg.cpp:2642-2660`).</summary>
+    public const string LoadMode = "--load-mode";
+    /// <summary>Ленивое чтение крупных тензоров {on,auto,off}, требует mmap (`common/arg.cpp:2661-2673`).</summary>
+    public const string LazyMode = "--lazy-mode";
     /// <summary>Адрес прослушивания.</summary>
     public const string Host = "--host";
     /// <summary>Порт прослушивания (default: 8080).</summary>
@@ -175,6 +179,10 @@ namespace LlmScanHelper.Models.Command
     // ── Speculative decoding (MTP) ─────────────────────────────────────
     /// <summary>Тип спекулятивного декодирования.</summary>
     public const string SpecType = "--spec-type";
+    /// <summary>Значение --spec-type для отдельного черновика (standalone draft, --spec-draft-model).</summary>
+    public const string SpecTypeDraftSimple = "draft-simple";
+    /// <summary>Файл черновика для спекулятивного декодирования (--model-draft / -md).</summary>
+    public const string SpecDraftModel = "--spec-draft-model";
     /// <summary>Число черновых токенов (default: 3).</summary>
     public const string SpecDraftNMax = "--spec-draft-n-max";
     /// <summary>Минимум черновых токенов.</summary>

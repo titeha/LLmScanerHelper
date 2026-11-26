@@ -190,6 +190,21 @@ namespace LlmScanHelper.ViewModels
     private string _flash = "auto";
     public string Flash { get => _flash; set { if (Set(ref _flash, value)) SaveSoon(); } }
 
+    // Способ загрузки весов / ленивое чтение (D1, по-модельно, Q4). "" = не эмитировать.
+    private string _loadMode = "";
+    public string LoadMode
+    {
+      get => _loadMode;
+      set { if (Set(ref _loadMode, value)) SaveSoon(); }
+    }
+
+    private string _lazyMode = "";
+    public string LazyMode
+    {
+      get => _lazyMode;
+      set { if (Set(ref _lazyMode, value)) SaveSoon(); }
+    }
+
     // ==================== Контекст: режим, слоты, unified KV, кэш (S9) ======
     // Эти свойства мапятся в Core-record ContextConfig (один к одному) в BuildContextConfig().
     // Режим задания контекста — enum из Core (единый источник); подписи — в массивах ниже,
@@ -202,10 +217,29 @@ namespace LlmScanHelper.ViewModels
       {
         if (Set(ref _contextMode, value))
         {
-          UpdateContextPoolLabel();   // вычисляемый пул пересчитывается при смене режима
+          UpdateContextPoolLabel();                 // вычисляемый пул пересчитывается при смене режима
+          // B2: блокировка персот-контролов и подпись режима зависят от режима — оповестим UI.
+          OnPropertyChanged(nameof(IsPerSlotLimitMode));
+          OnPropertyChanged(nameof(PerSlotModeHint));
           SaveSoon();
         }
       }
+    }
+
+    /// <summary>Персот-контролы («лимит на slot») активны только в режиме лимита на слот.
+    /// Используется в UI для IsEnabled TextBox и Slider (B2, приёмка §1). Свойство вычисляемое.</summary>
+    public bool IsPerSlotLimitMode => _contextMode == ContextMode.PerSlotLimit;
+
+    /// <summary>Подпись режима рядом с «лимит на слот», когда контролы заблокированы (B2, приёмка §2).
+    /// В PerSlotLimit — пусто (контролы активны). Текст — в task.md §1.3.</summary>
+    public string PerSlotModeHint
+    {
+      get => _contextMode switch
+      {
+        ContextMode.TotalPool => "лимит на слот не используется",
+        ContextMode.ModelDefault => "-c и лимит не передаются",
+        _ => "",
+      };
     }
 
     /// <summary>Лимит контекста на один слот (--kv-unified-per-slot). 0 = не задавать.</summary>
@@ -284,8 +318,13 @@ namespace LlmScanHelper.ViewModels
     private void UpdateContextPoolLabel()
     {
       int? perSlot = _perSlotContextLimit > 0 ? (int?)_perSlotContextLimit : null;
-      if (_contextMode == ContextMode.PerSlotLimit && _slots > 0 && perSlot is { } l)
-        ComputedTotalContextText = $"{_slots} × {l} = {(long)_slots * l}";   // «2 × 32768 = 65536»
+      if (_contextMode == ContextMode.PerSlotLimit && perSlot is { } l)
+      {
+        if (_slots > 0)
+          ComputedTotalContextText = $"{_slots} × {l} = {(long)_slots * l}";   // «2 × 32768 = 65536»
+        else
+          ComputedTotalContextText = $"4 × {l}";   // auto-слоты: сервер считает 4 × N
+      }
       else
         ComputedTotalContextText = "";
     }
@@ -294,7 +333,10 @@ namespace LlmScanHelper.ViewModels
     private ContextConfig BuildContextConfig()
     {
       int? totalCtx = _contextMode == ContextMode.TotalPool ? (int?)_context : null;  // -c только в TotalPool
-      int? perSlot = _perSlotContextLimit > 0 ? (int?)_perSlotContextLimit : null;
+      // B1: лимит на слот эмитится только в PerSlotLimit; в других режимах — не передаём в команду,
+      // но само свойство _perSlotContextLimit не обнуляем (переключение режима восстанавливает ввод).
+      int? perSlot = _contextMode == ContextMode.PerSlotLimit && _perSlotContextLimit > 0
+        ? (int?)_perSlotContextLimit : null;
       int? cacheRam = _cacheRam > 0 ? (int?)_cacheRam : null;
       int? ctxCk = _ctxCheckpoints > 0 ? (int?)_ctxCheckpoints : null;
       int? ckStep = _checkpointMinStep > 0 ? (int?)_checkpointMinStep : null;

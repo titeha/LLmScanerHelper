@@ -23,7 +23,7 @@ public enum TriStateFlag { On, Off, Default }
 /// Поля: Slots — число слотов (null = auto, тогда -np не эмитируется); UnifiedKv — tri-state;
 /// Mode — как задаётся контекст; TotalContext — общий пул (-c); PerSlotContextLimit — лимит на слот.
 /// Computeds вычисляемые, а не хранимые: ComputedTotalContext = Slots * PerSlotContextLimit
-/// для режима PerSlotLimit (ровно формула из server.cpp:167). Отдельного поля «вычисляемый пул» нет.
+/// для режима PerSlotLimit (ровно формула из tools/server/server.cpp:136-143). Отдельного поля «вычисляемый пул» нет.
 /// </summary>
 public sealed record ContextConfig
 {
@@ -58,7 +58,7 @@ public sealed record ContextConfig
   public int? CheckpointMinStep { get; init; }
 
   /// <summary>
-  /// Вычисляемый общий пул для режима PerSlotLimit: Slots * PerSlotContextLimit (server.cpp:167).
+  /// Вычисляемый общий пул для режима PerSlotLimit: Slots * PerSlotContextLimit (tools/server/server.cpp:136-143).
   /// Вычисляется в long, чтобы большие Slots/лимиты не давали переполнения (см. задачу Critic C).
   /// Для других режимов или недостающих данных — null.
   /// </summary>

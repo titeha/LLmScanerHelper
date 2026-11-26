@@ -1,3 +1,4 @@
+using System;
 using System.Collections.ObjectModel;
 using System.Windows.Input;
 using MvvmUtilites;
@@ -50,15 +51,17 @@ public sealed class ReasonBudgetMessagesEditorViewModel : ObservableObject
     set
     {
       if (Set(ref _isEditMode, value))
-      {
         OnPropertyChanged(nameof(IsAddMode));
-        OnPropertyChanged(nameof(ShowEditControls));
-      }
     }
   }
 
   public bool IsAddMode => !IsEditMode;
-  public bool ShowEditControls => HasSelectedMessage && !IsEditMode;
+
+  /// <summary>
+  /// Запрос на закрытие окна, поднимается CancelCommand. A2 подписывает этот
+  /// обработчик в code-behind окна (window.Close()). Данные при отмене не меняются.
+  /// </summary>
+  public event EventHandler? CloseRequested;
 
   // Команды
   public ICommand AddCommand { get; }
@@ -118,6 +121,10 @@ public sealed class ReasonBudgetMessagesEditorViewModel : ObservableObject
 
   private void OnSave()
   {
+    // Закоммитить текст из поля ввода в рабочую копию перед записью в родителя:
+    // edit-режим → заменить выбранное сообщение, add-режим → добавить новое.
+    CommitEditText();
+
     // Применяем изменения из копии в родительский ViewModel
     _parentVm.ReasonBudgetMessages.Clear();
     foreach (var msg in Messages)
@@ -130,14 +137,9 @@ public sealed class ReasonBudgetMessagesEditorViewModel : ObservableObject
   private void OnCancel()
   {
     IsEditMode = false;
-    // Отмена: копия уже не влияет на оригинал (она копия)
-    // Но нужно вернутьSelectedMessage в исходное состояние
-    // (в данном случае просто обнуляем, так как отмена — это выход без изменений)
-  }
-
-  public void UpdateEditText(string value)
-  {
-    EditText = value;
+    // Отмена: копия не влияет на родителя (данные без изменений). Поднимаем запрос
+    // на закрытие окна; подписку на CloseRequested вешает code-behind (A2).
+    CloseRequested?.Invoke(this, EventArgs.Empty);
   }
 
   public void CommitEditText()

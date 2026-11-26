@@ -223,6 +223,77 @@ public class ViewmodelWiringTests
     Assert.Equal("", vm.ComputedTotalContextText); // пул вычисляется только в per-slot режиме
   }
 
+  // ==================== B2: блокировка персот-контролов и подписи (UI-паритет) ============
+
+  [Fact]
+  public void IsPerSlotLimitMode_По_Режиму()
+  {
+    var vm = TestVm.New();
+    Assert.False(vm.IsPerSlotLimitMode);                          // дефолт TotalPool
+
+    vm.ContextMode = ContextMode.TotalPool;
+    Assert.False(vm.IsPerSlotLimitMode);
+
+    vm.ContextMode = ContextMode.PerSlotLimit;
+    Assert.True(vm.IsPerSlotLimitMode);
+
+    vm.ContextMode = ContextMode.ModelDefault;
+    Assert.False(vm.IsPerSlotLimitMode);
+  }
+
+  [Fact]
+  public void IsPerSlotLimitMode_PropertyChanged_На_Смене_Режиме()
+  {
+    var vm = TestVm.New();
+    vm.ContextMode = ContextMode.TotalPool;
+
+    var changed = new List<string>();
+    vm.PropertyChanged += (_, e) => { if (e.PropertyName is not null) changed.Add(e.PropertyName); };
+
+    vm.ContextMode = ContextMode.PerSlotLimit;   // смена режима → уведомление о вычисляемом свойстве
+    Assert.Contains("IsPerSlotLimitMode", changed);
+    Assert.Contains("PerSlotModeHint", changed);
+  }
+
+  [Fact]
+  public void PerSlotModeHint_По_Режиму()
+  {
+    var vm = TestVm.New();
+
+    vm.ContextMode = ContextMode.TotalPool;
+    Assert.Equal("лимит на слот не используется", vm.PerSlotModeHint);
+
+    vm.ContextMode = ContextMode.ModelDefault;
+    Assert.Equal("-c и лимит не передаются", vm.PerSlotModeHint);
+
+    vm.ContextMode = ContextMode.PerSlotLimit;
+    Assert.Equal("", vm.PerSlotModeHint); // контролы активны — подсказка не нужна
+  }
+
+  [Fact]
+  public void ComputedPoolText_AutoSlots_PerSlotLimit_Shows_4xN()
+  {
+    // При auto-слотах (_slots <= 0) сервер считает n_parallel = 4 (server.cpp:126-132).
+    var vm = TestVm.New();
+    vm.ContextMode = ContextMode.PerSlotLimit;
+    vm.Slots = 0;                 // auto-слоты
+    vm.PerSlotContextLimit = 1024;
+
+    Assert.Equal("4 × 1024", vm.ComputedTotalContextText);
+  }
+
+  [Fact]
+  public void ComputedPoolText_AutoSlots_PerSlotLimit_ZeroLimit_Empty()
+  {
+    // auto-слоты, но лимит на слот не задан → нечего вычислять.
+    var vm = TestVm.New();
+    vm.ContextMode = ContextMode.PerSlotLimit;
+    vm.Slots = 0;
+    vm.PerSlotContextLimit = 0;
+
+    Assert.Equal("", vm.ComputedTotalContextText);
+  }
+
   // ==================== Маппинг ToParams: новый параметр → LlamaServerParams/ContextConfig ====================
 
   [Fact]

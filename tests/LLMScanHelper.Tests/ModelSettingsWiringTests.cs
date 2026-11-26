@@ -1,0 +1,192 @@
+using System.IO;
+using System.Reflection;
+
+using LlmScanHelper.Models;
+using LlmScanHelper.Models.Command;
+using LlmScanHelper.Models.Settings;
+using LlmScanHelper.ViewModels;
+
+using Xunit;
+
+namespace LlmScanHelper.Tests;
+
+/// <summary>
+/// Проводка по-модельных серверных полей <see cref="ModelSettings"/> (дефект F6).
+///
+/// Задача C3 НЕ чинит проводку — она создаёт красный тест-каталог, который фиксирует, какие поля
+/// не проводятся, и roundtrip-хелпер, которым будет приемляться каждый новый флаг в D-волне.
+/// Проводку чинят C1/C2.
+///
+/// Каждое из 19 полей F6-блока (<c>SettingsStore.cs</c>, строки ~127–163) по контракту F6 обязан
+/// читаться в <c>ApplyModelProfile()</c> и писаться в <c>FillModelSettings()</c>. Сейчас оба
+/// метода эти поля игнорируют, поэтому тест красный — он проверяет РЕАЛЬНУЮ проводку в обоих
+/// направлениях:
+///   • WRITE — <c>FillModelSettings</c> перписывает VM-свойство в <c>ModelSettings</c> при SaveNow;
+///   • READ  — <c>ApplyModelProfile</c> читает поле из профиля модели в VM-свойство.
+///
+/// Roundtrip-хелпер делает полный цикл: «задал → SaveNow → новый SettingsStore → Apply →
+/// ToParams → строка». VM строится в памяти (TestVm.New), реальный GGUF/файлы не нужны — путь
+/// модели задаётся напрямую, как в ViewmodelWiringTests.
+/// </summary>
+public class ModelSettingsWiringTests
+{
+  // Путь модели — ключ по-модельного профиля. Файл не нужен: профиль задаётся в хранилище напрямую.
+  private const string ModelPath = @"W:\LLStudio\Models\test\model.gguf";
+  private static readonly Type VmType = typeof(MainViewModel);
+
+  private static string TempFile() =>
+    Path.Combine(Path.GetTempPath(), "llmscan_f6_" + Guid.NewGuid().ToString("N") + ".json");
+
+  // Минимальный валидный GGUF для ApplyModelProfile: все поля имеют разумные дефолты.
+  private static GgufInfo Gguf() => new()
+  {
+    Arch = "llama", BlockCount = 48, ContextLength = 131072, FileSize = 10_000_000_000L,
+    HasReasoning = false, HasChatTemplate = false, ToolSupport = ToolSupportKind.No,
+  };
+
+  private static ModelEntry Entry() => new() { FullPath = ModelPath, FileName = "model.gguf" };
+
+  private static PropertyInfo VmProp(string name) =>
+    VmType.GetProperty(name, BindingFlags.Public | BindingFlags.Instance)
+    ?? throw new MissingMemberException("VM-свойство не найдено: " + name);
+
+  // Применение профиля модели: повторяет LoadModelAsync — ставит _gguf/_currentPath и вызывает
+  // private ApplyModelProfile(ModelEntry, GgufInfo) (reflection, так как метод private, а править
+  // VM-файлы (разрешено только чтение) запрещено скопом задачи). _gguf/_currentPath нужны BuildCommand
+  // для сборки реальной команды (ToParams → строка), а не плейсхолдера «выбери модель».
+  private static void LoadProfile(MainViewModel vm)
+  {
+    vm._gguf = Gguf();
+    vm._currentPath = ModelPath;
+    var m = VmType.GetMethod(
+        "ApplyModelProfile",
+        BindingFlags.NonPublic | BindingFlags.Instance, null,
+        new[] { typeof(ModelEntry), typeof(GgufInfo) }, null!)
+    ?? throw new MissingMethodException("ApplyModelProfile не найден");
+    m.Invoke(vm, new object[] { Entry(), Gguf() });
+  }
+
+  /// <summary>
+  /// Roundtrip-хелпер (полный цикл из acceptance): «задал → SaveNow → новый SettingsStore →
+  /// Apply → ToParams → строка». Ставит значение в VM-свойство, сохраняет (SaveNow), открывает
+  /// новый SettingsStore на том же файле, грузит, применяет профиль (ApplyModelProfile), собирает
+  /// команду (ToParams → BuildCommand). Возвращает командную строку и значение VM-свойства после
+  /// применения профиля.
+  /// </summary>
+  private static (string Command, object? VmValue) RoundTrip(string msField, string vmProp, object value)
+  {
+    string tmp = TempFile();
+    try
+    {
+      // «задал»: значение в VM-свойство текущей модели.
+      var vm1 = TestVm.New();
+      vm1.UseSettingsStoreForTest(new SettingsStore(tmp));
+      VmProp(vmProp).SetValue(vm1, value);
+
+      // SaveNow: синхронное сохранение профиля модели (путь модели — ключ профиля).
+      vm1._currentPath = ModelPath;
+      vm1.FlushPendingSave();
+
+      // « новый SettingsStore на том же файле» → загрузка.
+      var vm2 = TestVm.New();
+      var store2 = new SettingsStore(tmp);
+      store2.Load();
+      vm2.UseSettingsStoreForTest(store2);
+
+      // Apply: применить загруженный профиль модели к VM.
+      LoadProfile(vm2);
+
+      // ToParams → строка команды.
+      string command = vm2.BuildCommand(ModelPath);
+      object? vmValue = VmProp(vmProp).GetValue(vm2);
+      return (command, vmValue);
+    }
+    finally { if (File.Exists(tmp)) File.Delete(tmp); }
+  }
+
+  /// <summary>
+  /// Пол цикла в обратную сторону: задать значение прямо в <c>ModelSettings</c> → загрузка →
+  /// Apply (ApplyModelProfile) → VM-свойство. Проверяет, что модельный профиль читается в VM
+  /// независимо от записи. Для непроведённых полей ApplyModelProfile значение игнорирует.
+  /// </summary>
+  private static object? ApplyFromStore(string msField, string vmProp, object value)
+  {
+    string tmp = TempFile();
+    try
+    {
+      var app = new AppSettings
+      {
+        SettingsVersion = "5.1",
+        Global = new GlobalParams(),
+        PerModel = new Dictionary<string, ModelSettings>(StringComparer.OrdinalIgnoreCase)
+        {
+          [ModelPath] = new ModelSettings(),
+        },
+      };
+      // Задаём значение прямо в поле ModelSettings (reflection). Неофолтное → миграция не перетрёт.
+      typeof(ModelSettings).GetProperty(msField)!.SetValue(app.PerModel[ModelPath], value);
+
+      // Сохранить засеянный профиль в файл, затем открыть новый store на том же файле (иначе
+      // засей теряется — Load читал бы пустой файл). Это и есть «read из профиля модели».
+      new SettingsStore(tmp).Save(app);
+      var loaded = new SettingsStore(tmp);
+      loaded.Load();
+
+      var vm = TestVm.New();
+      vm.UseSettingsStoreForTest(loaded);
+      LoadProfile(vm);
+      return VmProp(vmProp).GetValue(vm);
+    }
+    finally { if (File.Exists(tmp)) File.Delete(tmp); }
+  }
+
+  /// <summary>
+  /// Каталог полей: ModelSettings-поле → VM-свойство → неофолтное тестовое значение.
+  /// Все 19 полей F6-блока, которые по контракту F6 обязаны проводиться в обоих направлениях.
+  /// </summary>
+  public static IEnumerable<object[]> WiredFields() => new[]
+  {
+    // Режим задания контекста / unified KV / перслотный лимит / кэш.
+    new object[] { "Mode", "ContextMode", ContextMode.PerSlotLimit },
+    new object[] { "PerSlotContextLimit", "PerSlotContextLimit", 12345 },
+    new object[] { "KvOffload", "KvOffload", TriStateFlag.On },
+    new object[] { "CacheRamMiB", "CacheRam", 4321 },
+    new object[] { "CacheIdleSlots", "CacheIdleSlots", TriStateFlag.On },
+    // Загрузка модели (D1, по-модельно, Q4).
+    new object[] { "LoadMode", "LoadMode", "mmap" },
+    new object[] { "LazyMode", "LazyMode", "on" },
+    // Нагрузка под модель.
+    new object[] { "Batch", "Batch", 1234 },
+    new object[] { "UBatch", "UBatch", 5678 },
+    new object[] { "Slots", "Slots", 9 },
+    new object[] { "Threads", "Threads", 13 },
+    // Sampling (параметры разработчика).
+    new object[] { "SamplingEnabled", "SamplingEnabled", true },
+    new object[] { "Temp", "Temp", 0.123 },
+    new object[] { "TopK", "TopK", 137 },
+    new object[] { "TopP", "TopP", 0.456 },
+    new object[] { "MinP", "MinP", 0.789 },
+    new object[] { "RepeatPenalty", "RepeatPenalty", 1.5 },
+    new object[] { "RepeatLastN", "RepeatLastN", 246 },
+    new object[] { "PresencePenalty", "PresencePenalty", 0.5 },
+    new object[] { "FrequencyPenalty", "FrequencyPenalty", -0.5 },
+    new object[] { "Seed", "Seed", 98765 },
+  };
+
+  [Theory]
+  [MemberData(nameof(WiredFields))]
+  public void ModelSettings_Fields_AreWired(string msField, string vmProp, object value)
+  {
+    // WRITE + полный roundtrip: FillModelSettings должен перписать VM-свойство в ModelSettings,
+    // затем ApplyModelProfile — прочитать обратно. Хелпер сделал полный цикл и собрал команду.
+    var (command, vmValue) = RoundTrip(msField, vmProp, value);
+    Assert.DoesNotContain("(сначала выбери модель)", command);
+
+    // Значение должно дойти кругом (и при записи, и при чтении из профиля модели).
+    // Для непроведённых полей — падает: тест красный.
+    Assert.Equal(value, vmValue);
+
+    // READ отдельно: ApplyModelProfile должно читать поле из профиля модели в VM-свойство.
+    Assert.Equal(value, ApplyFromStore(msField, vmProp, value));
+  }
+}

@@ -21,7 +21,7 @@ public sealed record ValidationMessage(ValidationSeverity Severity, string RuleI
 /// <summary>
 /// Валидация комбинаций параметров llama-server (S03). Чистая функция: без UI, без I/O,
 /// без форматирования «для экрана». 17 правил (§4.2 ТЗ), каждое со стабильным идентификатором
-/// и обоснованием в help/исходнике b49650adb (таблица — в отчёте S03). Порядок выдачи
+/// и обоснованием в help/исходнике cd959bae9 (таблица — в отчёте S03). Порядок выдачи
 /// детерминирован (фиксированный порядок проверки). Правила не запрещают то, что сервер
 /// реально допускает: «запрет» (Error) только там, где сервер падает/отклоняет.
 /// </summary>
@@ -33,11 +33,14 @@ public static class CommandValidation
   public const string PerSlotNonPositive = "PerSlotNonPositive";
   public const string PerSlotExceedsModelCtx = "PerSlotExceedsModelCtx";
   public const string PerSlotCapIneffective = "PerSlotCapIneffective";
+  public const string PerSlotLimitIgnoredByMode = "PerSlotLimitIgnoredByMode";
   public const string TotalCtxExceedsModelCtx = "TotalCtxExceedsModelCtx";
   public const string CacheIdleSlotsWithoutRam = "CacheIdleSlotsWithoutRam";
   public const string FitWithSplitModeTensor = "FitWithSplitModeTensor";
   public const string KvTypeNotAllowed = "KvTypeNotAllowed";
+  public const string LoadModeNotAllowed = "LoadModeNotAllowed";
   public const string MtpWithoutMtp = "MtpWithoutMtp";
+  public const string ExternalMtpHeadWithoutMtp = "ExternalMtpHeadWithoutMtp";
   public const string ManualSplitWithoutDevices = "ManualSplitWithoutDevices";
   public const string InvalidTensorSplit = "InvalidTensorSplit";
   public const string ReasoningEffortUnsupported = "ReasoningEffortUnsupported";
@@ -50,10 +53,12 @@ public static class CommandValidation
   public static IReadOnlyCollection<string> All { get; } = new[]
   {
     UbatchGtBatch, SlotsNonPositive, PerSlotNonPositive, PerSlotExceedsModelCtx,
-    PerSlotCapIneffective, TotalCtxExceedsModelCtx, CacheIdleSlotsWithoutRam,
-    FitWithSplitModeTensor, KvTypeNotAllowed, MtpWithoutMtp, ManualSplitWithoutDevices,
+    PerSlotCapIneffective, PerSlotLimitIgnoredByMode, TotalCtxExceedsModelCtx, CacheIdleSlotsWithoutRam,
+    FitWithSplitModeTensor, KvTypeNotAllowed, MtpWithoutMtp, ExternalMtpHeadWithoutMtp,
+    ManualSplitWithoutDevices,
     InvalidTensorSplit, ReasoningEffortUnsupported, ReasoningEffortUnknownList,
     ReasoningEffortInvalidValue, ReasonPreserveUnconfirmed, KvUnifiedOffWithManySlots,
+    LoadModeNotAllowed,
   };
 
   /// <summary>
@@ -68,11 +73,13 @@ public static class CommandValidation
       [PerSlotNonPositive] = (ValidationSeverity.Error, "лимит на слот <= 0 при заданном"),
       [PerSlotExceedsModelCtx] = (ValidationSeverity.Warning, "лимит на слот > обучающий контекст модели"),
       [PerSlotCapIneffective] = (ValidationSeverity.Warning, "-c и лимит на слот, но лимит > ёмкости пула на слот (каппинг не действует)"),
+      [PerSlotLimitIgnoredByMode] = (ValidationSeverity.Info, "лимит на слот задан, но в текущем режиме контекста не эмитируется (--kv-unified-per-slot не передаётся)"),
       [TotalCtxExceedsModelCtx] = (ValidationSeverity.Warning, "-c > обучающий контекст модели (сервер каппит)"),
       [CacheIdleSlotsWithoutRam] = (ValidationSeverity.Warning, "--cache-idle-slots при --cache-ram 0"),
-      [FitWithSplitModeTensor] = (ValidationSeverity.Error, "AUTO (--fit on) + split-mode tensor (сервер упадёт)"),
+      [FitWithSplitModeTensor] = (ValidationSeverity.Warning, "AUTO (--fit on) + split-mode tensor (сервер отключает --fit, не падает)"),
       [KvTypeNotAllowed] = (ValidationSeverity.Error, "тип KV вне 9 допустимых значений"),
       [MtpWithoutMtp] = (ValidationSeverity.Warning, "MTP включён, но в модели нет MTP/nextn-тензоров"),
+      [ExternalMtpHeadWithoutMtp] = (ValidationSeverity.Warning, "внешняя MTP-голова выбрана, но MTP выключен"),
       [ManualSplitWithoutDevices] = (ValidationSeverity.Warning, "MANUAL без списка устройств (раскладка не определена)"),
       [InvalidTensorSplit] = (ValidationSeverity.Warning, "число ненулевых пропорций --tensor-split > числу выбранных устройств"),
       [ReasoningEffortUnsupported] = (ValidationSeverity.Warning, "effort выбран, но шаблон его не поддерживает"),
@@ -80,6 +87,7 @@ public static class CommandValidation
       [ReasoningEffortInvalidValue] = (ValidationSeverity.Error, "значение effort вне серверного набора"),
       [ReasonPreserveUnconfirmed] = (ValidationSeverity.Warning, "--reasoning-preserve включён, поддержка шаблоном не подтверждена"),
       [KvUnifiedOffWithManySlots] = (ValidationSeverity.Info, "unified KV выключен при >1 слоте (пул делится)"),
+      [LoadModeNotAllowed] = (ValidationSeverity.Error, "--load-mode вне 6 допустимых значений"),
     };
 
   // ── Вход: валидация разрешённого конфига. Порядок проверки фиксирован (детерминизм) ──
@@ -94,12 +102,14 @@ public static class CommandValidation
     var result = new List<ValidationMessage>();
     RuleUbatchGtBatch(p, g, ctx, result);
     RuleSlotsNonPositive(p, g, ctx, result);
-    RulePerSlot(p, g, ctx, result);          // PerSlotNonPositive/ExceedsModelCtx/CapIneffective
+    RulePerSlot(p, g, ctx, result);          // PerSlotNonPositive/ExceedsModelCtx/CapIneffective/PerSlotLimitIgnoredByMode
     RuleTotalCtx(p, g, ctx, result);         // TotalCtxExceedsModelCtx
     RuleCacheIdleSlots(p, g, ctx, result);   // CacheIdleSlotsWithoutRam
     RuleFitSplitMode(p, g, ctx, result);     // FitWithSplitModeTensor
     RuleKvTypes(p, g, ctx, result);          // KvTypeNotAllowed
+    RuleLoadMode(p, g, ctx, result);         // LoadModeNotAllowed
     RuleMtp(p, g, ctx, result);              // MtpWithoutMtp
+    RuleExternalMtpHead(p, g, ctx, result);  // ExternalMtpHeadWithoutMtp
     RuleManualSplit(p, g, ctx, result);      // ManualSplitWithoutDevices / InvalidTensorSplit
     RuleReasoning(p, g, ctx, result);        // ReasoningEffort* / ReasonPreserve (S3: см. отчёт)
     RuleKvUnifiedOff(p, g, ctx, result);     // KvUnifiedOffWithManySlots
@@ -149,10 +159,26 @@ public static class CommandValidation
           out_.Add(new(ValidationSeverity.Warning, PerSlotCapIneffective,
             $"Заданы и -c {totalCtx}, и лимит на слот {limit}, но лимит превышает ёмкость пула на слот ({cap}): каппинг не действует, слоты ограничены {cap}. Увеличь пул (-c) или снизь лимит на слот.", "--kv-unified-per-slot"));
       }
+
+      // B3: лимит на слот задан, но режим контекста не PerSlotLimit → --kv-unified-per-slot не эмитируется
+      // (после B1 молча, теперь Info — пользователь переключил режим, а сохранённый лимит остался).
+      if (ctx.Mode != ContextMode.PerSlotLimit)
+        out_.Add(new(ValidationSeverity.Info, PerSlotLimitIgnoredByMode,
+          $"Лимит на слот ({limit}) сохранён, но в режиме «{ModeName(ctx.Mode)}» не используется — --kv-unified-per-slot не передаётся серверу (пул определяет -c или модель). Измени режим на «Лимит на слот», если нужен именно лимит на слот.", "--kv-unified-per-slot"));
     }
   }
 
-  /// <summary>Эффективная ёмкость пула на слот (server-context.cpp / llama-context.cpp:378-394):
+  /// <summary>Человеко-читаемое имя режима контекста (аналог подписей в VM, MainViewModel.cs:288).
+  //  Только для текста правила — источник истины по эмиссии остаётся в билдере.</summary>
+  private static string ModeName(ContextMode mode) => mode switch
+  {
+    ContextMode.TotalPool => "Общий пул",
+    ContextMode.PerSlotLimit => "Лимит на слот",
+    ContextMode.ModelDefault => "По умолчанию модели",
+    _ => mode.ToString(),
+  };
+
+  /// <summary>Эффективная ёмкость пула на слот (server-context.cpp / src/llama-context.cpp:425-438):
   /// unified ON → весь пул; unified OFF → пул/слоты. Если состояние неоднозначно → null
   /// (не кричим — без ложных срабатываний).</summary>
   private static long? EffectivePerSlotCapacity(ContextConfig ctx, long totalCtx)
@@ -186,13 +212,14 @@ public static class CommandValidation
         "--cache-idle-slots запрашивается, но --cache-ram 0 отключает RAM-кэш. Серверу не во что сохранять слоты («requires cache-ram») — либо поднимите -cram, либо уберите -c 0.", "--cache-idle-slots"));
   }
 
-  /// <summary>FitWithSplitModeTensor: AUTO (--fit on) + split-mode tensor. Server упадёт
-  /// (fit.cpp:183-185 throw). MANUAL+tensor не проверяется (там --fit off — безопасно).</summary>
+  /// <summary>FitWithSplitModeTensor: AUTO (--fit on) + split-mode tensor. Server НЕ падает
+  /// — llama_params_fit молча отключён (fit.cpp:264-265 throw, 975-976 catch→LOG_WRN).
+  /// MANUAL+tensor не проверяется (там ModeIndex!=0 → --fit off — безопасно).</summary>
   private static void RuleFitSplitMode(LlamaServerParams p, GgufInfo? g, ContextConfig ctx, List<ValidationMessage> out_)
   {
     if (p.ModeIndex == 0 && string.Equals(p.SplitMode, "tensor", StringComparison.OrdinalIgnoreCase))
-      out_.Add(new(ValidationSeverity.Error, FitWithSplitModeTensor,
-        "AUTO (--fit on) + split-mode tensor: сервер упадёт — llama_params_fit не реализован для SPLIT_MODE_TENSOR. Переключись на MANUAL или выбери иной split-mode (layer/row/none).", "--split-mode"));
+      out_.Add(new(ValidationSeverity.Warning, FitWithSplitModeTensor,
+        "AUTO (--fit on) + split-mode tensor: сервер не упадёт — llama_params_fit молча отключён (exception перехвачен в warning, fit.cpp:264-265, 975-976). Авто-подбор -ngl/контекста отключён; в логе: failed to fit params to free device memory: llama_params_fit is not implemented for SPLIT_MODE_TENSOR, abort. Переключись на MANUAL или выбери иной split-mode (layer/row/none).", "--split-mode"));
   }
 
   /// <summary>KvTypeNotAllowed: тип KV вне 9 допустимых (arg.cpp:304-314; server бросает).
@@ -217,14 +244,41 @@ public static class CommandValidation
     }
   }
 
+  /// <summary>LoadModeNotAllowed: --load-mode вне 6 допустимых значений
+  // (auto, none, mmap, mlock, mmap+mlock, dio; common/arg.cpp:2642-2660; сервер отклоняет).
+  // UI не пропустит списком, правило — защита от прямых параметров.</summary>
+  private static void RuleLoadMode(LlamaServerParams p, GgufInfo? g, ContextConfig ctx, List<ValidationMessage> out_)
+  {
+    if (!string.IsNullOrEmpty(p.LoadMode) && !LoadModeAllowed.Contains(p.LoadMode))
+      out_.Add(new(ValidationSeverity.Error, LoadModeNotAllowed,
+        $"--load-mode ({p.LoadMode}) вне допустимого набора (auto, none, mmap, mlock, mmap+mlock, dio): сервер отклонит команду.", "--load-mode"));
+  }
+
+  /// <summary>Серверный допустимый набор значений --load-mode (arg.cpp:2642-2660).</summary>
+  internal static readonly IReadOnlySet<string> LoadModeAllowed = new HashSet<string>(StringComparer.Ordinal)
+  {
+    "auto", "none", "mmap", "mlock", "mmap+mlock", "dio",
+  };
+
   /// <summary>MtpWithoutMtp: MTP включён пользователем, но в модели нет MTP/nextn-тензоров.
   /// Флаг бесполезен (builder и так не эмитит MTP без g.HasMtp). В реальном приложении VM гасит
   /// MtpChecked по g.HasMtp; правило — защита от прямых параметров.</summary>
   private static void RuleMtp(LlamaServerParams p, GgufInfo? g, ContextConfig ctx, List<ValidationMessage> out_)
   {
-    if (p.MtpChecked && g is not null && !g.HasMtp)
+    // Внешняя голова (standalone draft) работает и без встроенной MTP — это штатный сценарий,
+    // поэтому при выбранной голове предупреждение не даём (иначе ложно билим бы на модели без MTP).
+    if (p.MtpChecked && g is not null && !g.HasMtp && string.IsNullOrEmpty(p.ExternalMtpHeadPath))
       out_.Add(new(ValidationSeverity.Warning, MtpWithoutMtp,
-        "MTP включён, но в модели нет MTP/nextn-тензоров: --spec-type draft-mtp не будет сгенерирован (флаг бесполезен). Отключи MTP или выбери модель с MTP.", "--spec-type"));
+        "MTP включён, но в модели нет MTP/nextn-тензоров: --spec-type draft-mtp не будет сгенерирован (флаг бесполезен). Отключи MTP, выбери модель с MTP или укажи внешнюю голову.", "--spec-type"));
+  }
+
+  /// <summary>ExternalMtpHeadWithoutMtp: внешняя голова выбрана, но MTP выключен — черновик не
+  /// эмитируется. Warning: пользователь, скорее всего, забыл включить MTP.</summary>
+  private static void RuleExternalMtpHead(LlamaServerParams p, GgufInfo? g, ContextConfig ctx, List<ValidationMessage> out_)
+  {
+    if (!string.IsNullOrEmpty(p.ExternalMtpHeadPath) && !p.MtpChecked)
+      out_.Add(new(ValidationSeverity.Warning, ExternalMtpHeadWithoutMtp,
+        "Внешняя MTP-голова выбрана, но MTP выключен: --spec-type draft-simple с --spec-draft-model не будет сгенерирован. Включи MTP, чтобы черновик работал.", "--spec-draft-model"));
   }
 
   /// <summary>MANUAL-раскладка: ManualSplitWithoutDevices (нет устройств) / InvalidTensorSplit
@@ -262,7 +316,7 @@ public static class CommandValidation
   }
 
   /// <summary>KvUnifiedOffWithManySlots: unified KV выключен при >1 слоте (пул делится на слоты,
-  /// llama-context.cpp:378-394). Info — пояснение, не ошибка.</summary>
+  /// src/llama-context.cpp:425-438). Info — пояснение, не ошибка.</summary>
   private static void RuleKvUnifiedOff(LlamaServerParams p, GgufInfo? g, ContextConfig ctx, List<ValidationMessage> out_)
   {
     if (ctx.UnifiedKv == TriStateFlag.Off && ctx.Slots is { } slots && slots > 1)

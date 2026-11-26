@@ -152,23 +152,12 @@
                                Style="{StaticResource Lbl}"
                                MinWidth="150" />
                     <TextBox Width="90"
+                             IsEnabled="{Binding IsPerSlotLimitMode}"
                              Text="{Binding PerSlotContextLimit, UpdateSourceTrigger=LostFocus}"
                              VerticalContentAlignment="Center"
-                             ctrl:TextBoxHelpers.CommitOnEnter="True">
-                      <TextBox.Style>
-                        <Style TargetType="TextBox">
-                          <Setter Property="IsEnabled" Value="False" />
-                          <Style.Triggers>
-                            <!-- «Лимит на слот» — второй элемент режима (SelectedIndex 1). -->
-                            <DataTrigger Binding="{Binding ElementName=CtxMode, Path=SelectedIndex}"
-                                         Value="1">
-                              <Setter Property="IsEnabled" Value="True" />
-                            </DataTrigger>
-                          </Style.Triggers>
-                        </Style>
-                      </TextBox.Style>
-                    </TextBox>
+                             ctrl:TextBoxHelpers.CommitOnEnter="True" />
                     <Slider Width="200"
+                            IsEnabled="{Binding IsPerSlotLimitMode}"
                             Margin="8,0,0,0"
                             Minimum="1024"
                             Maximum="{Binding MaxContext}"
@@ -181,6 +170,21 @@
                                Style="{StaticResource HintText}"
                                Margin="8,0,0,0"
                                VerticalAlignment="Center" />
+                    <!-- B2: подпись режима, когда «лимит на слот» заблокирован; в PerSlotLimit — скрыто. -->
+                    <TextBlock Text="{Binding PerSlotModeHint}">
+                      <TextBlock.Style>
+                        <Style TargetType="TextBlock" BasedOn="{StaticResource HintText}">
+                          <Setter Property="Visibility" Value="Visible" />
+                          <Style.Triggers>
+                            <!-- В PerSlotLimit контролы активны — подсказка не нужна. -->
+                            <DataTrigger Binding="{Binding ElementName=CtxMode, Path=SelectedIndex}"
+                                         Value="1">
+                              <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                          </Style.Triggers>
+                        </Style>
+                      </TextBlock.Style>
+                    </TextBlock>
                   </StackPanel>
                   <!-- Вычисляемый общий пул: только в режиме лимита на слот, только чтение. -->
                   <StackPanel Style="{StaticResource Row}">
@@ -243,6 +247,32 @@
                               ItemsSource="{Binding FlashOptions}"
                               SelectedItem="{Binding Flash}"
                               ToolTip="{x:Static t:ToolTips.Flash}" />
+                    <!-- Загрузка модели (-lm) / Ленивая загрузка (-lzm), по-модельно (D1). -->
+                    <TextBlock Text="Загрузка модели (-lm):"
+                               Style="{StaticResource Lbl}"
+                               Margin="16,0,6,0" />
+                    <ComboBox Width="200"
+                              SelectedValue="{Binding LoadMode}"
+                              SelectedValuePath="Tag"
+                              ToolTip="{x:Static t:ToolTips.LoadMode}">
+                      <ComboBoxItem Content="по умолчанию (auto)" Tag="" />
+                      <ComboBoxItem Content="none" Tag="none" />
+                      <ComboBoxItem Content="mmap" Tag="mmap" />
+                      <ComboBoxItem Content="mlock" Tag="mlock" />
+                      <ComboBoxItem Content="mmap+mlock" Tag="mmap+mlock" />
+                      <ComboBoxItem Content="dio" Tag="dio" />
+                    </ComboBox>
+                    <TextBlock Text="Ленивая загрузка (-lzm):"
+                               Style="{StaticResource Lbl}"
+                               Margin="16,0,6,0" />
+                    <ComboBox Width="200"
+                              SelectedValue="{Binding LazyMode}"
+                              SelectedValuePath="Tag"
+                              ToolTip="{x:Static t:ToolTips.LazyMode}">
+                      <ComboBoxItem Content="по умолчанию (auto)" Tag="" />
+                      <ComboBoxItem Content="on" Tag="on" />
+                      <ComboBoxItem Content="off" Tag="off" />
+                    </ComboBox>
                   </StackPanel>
                 </StackPanel>
               </GroupBox>
@@ -523,8 +553,31 @@
                   <Expander Header="MTP (draft-mtp)"
                             IsExpanded="True"
                             Margin="0,6,0,0"
-                            Visibility="{Binding MtpAvailable, Converter={StaticResource BoolToVis}}">
+                            Visibility="{Binding IsMtpSectionVisible, Converter={StaticResource BoolToVis}}">
                     <StackPanel>
+                      <!-- Внешняя MTP-голова: видна, только если у модели есть кандидат.
+                           Внутри combobox хранится полный путь (SelectedItem), показывается только
+                           имя файла без расширения (DataTemplate + converter). -->
+                      <StackPanel Style="{StaticResource Row}">
+                        <TextBlock Text="внешняя голова:"
+                                   Style="{StaticResource Lbl}"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,6,0" />
+                        <ComboBox Width="420"
+                                  ItemsSource="{Binding ExternalMtpHeadCandidates}"
+                                  SelectedItem="{Binding ExternalMtpHeadPath}"
+                                  IsEnabled="{Binding IsMtpControlsEnabled}"
+                                  ToolTip="{x:Static t:ToolTips.ExternalMtpHead}">
+                          <ComboBox.Resources>
+                            <ctrl:PathToNameConverter x:Key="PathToName" />
+                          </ComboBox.Resources>
+                          <ComboBox.ItemTemplate>
+                            <DataTemplate>
+                              <TextBlock Text="{Binding Converter={StaticResource PathToName}}" />
+                            </DataTemplate>
+                          </ComboBox.ItemTemplate>
+                        </ComboBox>
+                      </StackPanel>
                       <StackPanel Style="{StaticResource Row}">
                         <CheckBox Content="включить"
                                   IsChecked="{Binding MtpChecked}"

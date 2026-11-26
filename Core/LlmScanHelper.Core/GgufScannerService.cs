@@ -15,6 +15,10 @@ namespace LlmScanHelper.Models
       @"^(?<stem>.+)-(?<no>\d{5})-of-(?<count>\d{5})\.gguf$",
       RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
+    // Маркеры имени MTP-головы (standalone draft): снимаются, чтобы получить stem модели.
+    private static readonly string[] HeadPrefixes = { "mtp-", "draft-" };
+    private static readonly string[] HeadSuffixes = { "-mtp", "-draft" };
+
     public sealed class ScanResult
     {
       public List<ModelEntry> Models { get; init; } = new();
@@ -127,6 +131,9 @@ namespace LlmScanHelper.Models
           foreach (var g in ordered) m.MmprojShardPaths.AddRange(g.OrderedPaths);
         }
 
+        // Внешние MTP-головы из той же папки: прикрепить к родительской модели (Main), как mmproj.
+        AttachMtpHeads(models);
+
         return new ScanResult { Models = models };
       }
       catch (Exception ex)
@@ -199,6 +206,85 @@ namespace LlmScanHelper.Models
       if (name.IndexOf("-draft", StringComparison.OrdinalIgnoreCase) >= 0) return true;
       if (name.IndexOf("-mtp", StringComparison.OrdinalIgnoreCase) >= 0) return true;
       return false;
+    }
+
+    /// <summary>
+    /// Прикрепляет внешние MTP-головы к родительским моделям: голова — draft-запись в той же папке,
+    /// stem которой (после <see cref="ResolveMtpHeadStem"/) совпадает с <c>FileName</c> модели. Как и
+    /// mmproj — связь «модель → головы» не создаёт отдельной записи в каталоге. Головы в результате
+    /// упорядочены по имени — так VM предлагает их юзеру в порядке появления.
+    /// </summary>
+    private static void AttachMtpHeads(List<ModelEntry> models)
+    {
+      // Draft-записи (головы) по папкам.
+      var headsByDir = new Dictionary<string, List<ModelEntry>>(StringComparer.OrdinalIgnoreCase);
+      foreach (var m in models)
+      {
+        if (m.Kind != ModelKind.Draft) continue;
+        var dir = Path.GetDirectoryName(m.FullPath) ?? "";
+        if (!headsByDir.TryGetValue(dir, out var list))
+          headsByDir[dir] = list = new List<ModelEntry>();
+        list.Add(m);
+      }
+
+      // Прикрепляем головы к родительским моделям (Main, та же папка).
+      foreach (var m in models)
+      {
+        if (m.Kind != ModelKind.Main) continue;
+        var dir = Path.GetDirectoryName(m.FullPath) ?? "";
+        if (!headsByDir.TryGetValue(dir, out var heads)) continue;
+
+        foreach (var head in heads)
+        {
+          if (HeadMatchesParent(ResolveMtpHeadStem(head.FileName), m.FileName))
+            m.ExternalMtpHeadPaths.Add(head.FullPath);
+        }
+
+        if (m.ExternalMtpHeadPaths.Count > 0)
+          m.ExternalMtpHeadPaths.Sort(StringComparer.OrdinalIgnoreCase);
+      }
+    }
+
+    /// <summary>
+    /// Расшивает имя MTP-головы в stem модели: снимает маркер <c>mtp-</c>/<c>draft-</c> в начале или
+    /// <c>-mtp</c>/<c>-draft</c> в конце. Срединные формы (<c>…-mtp…</c>) не трогает — чтобы не связывать
+    /// голову с чужой моделью. Пустой результат не оставляет (возвращает исходное имя).
+    /// </summary>
+    private static string ResolveMtpHeadStem(string headStem)
+    {
+      foreach (var prefix in HeadPrefixes)
+      {
+        if (headStem.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+        {
+          string rest = headStem.Substring(prefix.Length);
+          return rest.Length > 0 ? rest : headStem;
+        }
+      }
+
+      foreach (var suffix in HeadSuffixes)
+      {
+        if (headStem.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+        {
+          string rest = headStem.Substring(0, headStem.Length - suffix.Length);
+          return rest.Length > 0 ? rest : headStem;
+        }
+      }
+
+      return headStem;
+    }
+
+    /// <summary>
+    /// Совпадает ли голова с моделью: stem головы — префикз <c>FileName</c> модели на границе
+    /// разделителя (<c>-</c>/<c>.</c>) или вровень. Терпит суфкс квантизации у модели
+    /// (<c>Model-Q4_K_M</c> ↔ голова <c>Model-mtp</c>), но не сливает соседние модели
+    /// (<c>ModelX</c> префикзом <c>Model</c> не станет).
+    /// </summary>
+    private static bool HeadMatchesParent(string headStem, string parentFileName)
+    {
+      if (!parentFileName.StartsWith(headStem, StringComparison.OrdinalIgnoreCase)) return false;
+      if (parentFileName.Length == headStem.Length) return true;
+      char after = parentFileName[headStem.Length];
+      return after == '-' || after == '.';
     }
 
     private static long FileSizeOrZero(string path)

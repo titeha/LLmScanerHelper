@@ -86,12 +86,21 @@ namespace LlmScanHelper.Models.Settings
     public string KvV { get; set; } = "q8_0";
     public string Flash { get; set; } = "auto";
 
+    // Способ загрузки весов / ленивое чтение (D1, по-модельно, Q4). "" = не эмитировать
+    // (нейтральный дефолт — инвариант CONTEXT §5.3). Хранится по-модельно, как Flash.
+    public string LoadMode { get; set; } = "";
+    public string LazyMode { get; set; } = "";
+
     public bool MtpChecked { get; set; }
     public int DraftMax { get; set; } = 3;
     public int DraftMin { get; set; } = 0;
     public double DraftP { get; set; } = 0;
     public string DraftK { get; set; } = "q8_0";
     public string DraftV { get; set; } = "q8_0";
+
+    // Внешняя MTP-голова (standalone draft, --spec-draft-model). Путь к файлу-черновику; null/пусто,
+    // если голова не выбрана. Хранится по-модельно: внешняя голова привязана к конкретной модели.
+    public string? ExternalMtpHeadPath { get; set; }
 
     // ТЗ2: режим рассуждений on/off/auto (ранее bool ReasoningChecked).
     public string ReasoningMode { get; set; } = AppDefaults.DefaultReasoningMode;
@@ -258,6 +267,15 @@ namespace LlmScanHelper.Models.Settings
         SettingsMigrations.MigrateReasoning(Settings);
         SettingsMigrations.Migrate4To5(Settings);
         SettingsMigrations.MigratePerModel(Settings);
+
+        // Q2 (B4): дешёвое обнуление унаследованного Global.PerSlotContextLimit. В реальном
+        // settings.json Global.PerSlotContextLimit = 1024 (минимум слайдера «лимит на слот» —
+        // утечка), и все 25 per-model профилей унаследовали его (MigratePerModel). В режиме
+        // общего пула лимит на слот не эмитируется (B1), поэтому при загрузке обнуляем его в
+        // Global, если режим не PerSlotLimit. Только в память (не в файл), без bump версии:
+        // файл чистится только при сохранении пользователем. Режим PerSlotLimit — оставить.
+        if (Settings.Global.Mode != ContextMode.PerSlotLimit && Settings.Global.PerSlotContextLimit is { } limit)
+          Settings.Global.PerSlotContextLimit = null;
       }
       catch
       {

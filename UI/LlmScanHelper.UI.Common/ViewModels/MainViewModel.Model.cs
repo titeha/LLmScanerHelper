@@ -151,6 +151,10 @@ namespace LlmScanHelper.ViewModels
         ReasoningEffort = "";
         MtpAvailable = false;
         MtpChecked = false;
+        _externalMtpHeadCandidates = Array.Empty<string>();
+        OnPropertyChanged(nameof(HasExternalMtpHead));
+        OnPropertyChanged(nameof(IsMtpSectionVisible));
+        ExternalMtpHeadPath = null;
         ReasoningAvailable = false;
         ReasoningMode = AppDefaults.DefaultReasoningMode;
         _suppressReasonMsgEdit = true;
@@ -218,12 +222,26 @@ namespace LlmScanHelper.ViewModels
         else
           Flash = "auto";
 
+        // Способ загрузки / ленивое чтение (D1, по-модельно, Q4). "" в профиле = не задано
+        // (нейтральный дефолт): не обнуляем текущее VM-значение — инвариант CONTEXT §5.3.
+        if (!string.IsNullOrEmpty(ms.LoadMode))
+          LoadMode = ms.LoadMode;
+        if (!string.IsNullOrEmpty(ms.LazyMode))
+          LazyMode = ms.LazyMode;
+
         ManualNglMax = Math.Max(1, g.BlockCount + 8);
         if (ManualNgl > ManualNglMax)
           ManualNgl = ManualNglMax; // хранимое значение клампим, но не сбрасываем
 
         MtpAvailable = g.HasMtp;
         MtpChecked = MtpAvailable && ms.MtpChecked;
+
+        // Внешние MTP-головы, привязанные к этой модели (шаг 1). Список кандидатов для выбора в UI.
+        _externalMtpHeadCandidates = m.ExternalMtpHeadPaths.Count > 0
+          ? new List<string>(m.ExternalMtpHeadPaths)
+          : Array.Empty<string>();
+        OnPropertyChanged(nameof(HasExternalMtpHead));
+        OnPropertyChanged(nameof(IsMtpSectionVisible));
 
         DraftMax = Math.Clamp(ms.DraftMax, 1, 16);
         DraftMin = Math.Clamp(ms.DraftMin, 0, DraftMax);
@@ -236,6 +254,10 @@ namespace LlmScanHelper.ViewModels
           DraftV = ms.DraftV;
         else
           DraftV = "q8_0";
+
+        ExternalMtpHeadPath = string.IsNullOrWhiteSpace(ms.ExternalMtpHeadPath)
+          ? null
+          : ms.ExternalMtpHeadPath!.Trim();
 
         // Совместимо с HasReasoning, но читаем из ReasoningCapabilities (S9).
         ReasoningAvailable = g.Reasoning.SupportsReasoning.State == CapabilityState.Yes;
@@ -253,6 +275,35 @@ namespace LlmScanHelper.ViewModels
           ? AppDefaults.DefaultReasonBudgetMessage
           : ms.ReasonBudgetMessage;
         _suppressReasonMsgEdit = false;
+
+        // F6: по-модельные серверные параметры — читаем из профиля модели, переопределяя
+        // глобальные дефолты (полученные в ApplyGlobalFromStore()). Неофолтное значение
+        // (null / TriStateFlag.Default) не обнуляет VM-свойство: сохраняем текущее (без
+        // «молчаливого» сброса). Невозобновляемые скаляры (Mode, Batch, UBatch, Slots, Threads,
+        // sampling) профиль несёт всегда — читаем без условия.
+        ContextMode = ms.Mode;
+        if (ms.PerSlotContextLimit.HasValue)
+          PerSlotContextLimit = ms.PerSlotContextLimit.Value;
+        if (ms.KvOffload != TriStateFlag.Default)
+          KvOffload = ms.KvOffload;
+        if (ms.CacheRamMiB.HasValue)
+          CacheRam = ms.CacheRamMiB.Value;
+        if (ms.CacheIdleSlots != TriStateFlag.Default)
+          CacheIdleSlots = ms.CacheIdleSlots;
+        Batch = ms.Batch;
+        UBatch = ms.UBatch;
+        Slots = ms.Slots;
+        Threads = ms.Threads;
+        SamplingEnabled = ms.SamplingEnabled;
+        Temp = ms.Temp;
+        TopK = ms.TopK;
+        TopP = ms.TopP;
+        MinP = ms.MinP;
+        RepeatPenalty = ms.RepeatPenalty;
+        RepeatLastN = ms.RepeatLastN;
+        PresencePenalty = ms.PresencePenalty;
+        FrequencyPenalty = ms.FrequencyPenalty;
+        Seed = ms.Seed;
 
         // --jinja: авто по вердикту сканера; ручной выбор юзера имеет приоритет
         _suppressJinjaEdit = true;

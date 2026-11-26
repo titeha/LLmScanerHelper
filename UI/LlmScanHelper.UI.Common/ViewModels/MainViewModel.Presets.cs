@@ -38,6 +38,8 @@ namespace LlmScanHelper.ViewModels
         Timeout = 7200;
         if (MtpAvailable)
           MtpChecked = false;
+        // Пресет — общий шаблон: конкретную внешнюю голову не несём.
+        ExternalMtpHeadPath = null;
         if (ReasoningAvailable)
         {
           ReasoningMode = "on";

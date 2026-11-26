@@ -41,10 +41,10 @@ public class CommandValidationTests
   // ==================== Каталог: стабильные ID + таблица «код → severity» ==========
 
   [Fact]
-  public void Catalog_ContainsAllSeventeenRules()
+  public void Catalog_CountAndContainsAllRules()
   {
-    Assert.Equal(17, CommandValidation.All.Count());
-    Assert.Equal(17, CommandValidation.Catalog.Count);
+    Assert.Equal(20, CommandValidation.All.Count());
+    Assert.Equal(20, CommandValidation.Catalog.Count);
     foreach (string id in CommandValidation.All)
       Assert.True(CommandValidation.Catalog.ContainsKey(id), $"каталог не содержит {id}");
   }
@@ -55,11 +55,13 @@ public class CommandValidationTests
   [InlineData(CommandValidation.PerSlotNonPositive, ValidationSeverity.Error)]
   [InlineData(CommandValidation.PerSlotExceedsModelCtx, ValidationSeverity.Warning)]
   [InlineData(CommandValidation.PerSlotCapIneffective, ValidationSeverity.Warning)]
+  [InlineData(CommandValidation.PerSlotLimitIgnoredByMode, ValidationSeverity.Info)]
   [InlineData(CommandValidation.TotalCtxExceedsModelCtx, ValidationSeverity.Warning)]
   [InlineData(CommandValidation.CacheIdleSlotsWithoutRam, ValidationSeverity.Warning)]
-  [InlineData(CommandValidation.FitWithSplitModeTensor, ValidationSeverity.Error)]
+  [InlineData(CommandValidation.FitWithSplitModeTensor, ValidationSeverity.Warning)]
   [InlineData(CommandValidation.KvTypeNotAllowed, ValidationSeverity.Error)]
   [InlineData(CommandValidation.MtpWithoutMtp, ValidationSeverity.Warning)]
+  [InlineData(CommandValidation.ExternalMtpHeadWithoutMtp, ValidationSeverity.Warning)]
   [InlineData(CommandValidation.ManualSplitWithoutDevices, ValidationSeverity.Warning)]
   [InlineData(CommandValidation.InvalidTensorSplit, ValidationSeverity.Warning)]
   [InlineData(CommandValidation.ReasoningEffortUnsupported, ValidationSeverity.Warning)]
@@ -67,6 +69,7 @@ public class CommandValidationTests
   [InlineData(CommandValidation.ReasoningEffortInvalidValue, ValidationSeverity.Error)]
   [InlineData(CommandValidation.ReasonPreserveUnconfirmed, ValidationSeverity.Warning)]
   [InlineData(CommandValidation.KvUnifiedOffWithManySlots, ValidationSeverity.Info)]
+  [InlineData(CommandValidation.LoadModeNotAllowed, ValidationSeverity.Error)]
   public void Catalog_SeverityMatchesSpecification(string ruleId, ValidationSeverity expected)
     => Assert.Equal(expected, CommandValidation.Catalog[ruleId].Severity);
 
@@ -202,6 +205,83 @@ public class CommandValidationTests
     Assert.False(Has(Validate(p, Gguf()), CommandValidation.PerSlotCapIneffective));
   }
 
+  // ==================== 6. PerSlotLimitIgnoredByMode (Info) =======================
+
+  // (a) TotalPool + лимит на слот → правило Info, текст с N и именем режима.
+  [Fact]
+  public void PerSlotLimitIgnoredByMode_TotalPoolWithLimit_FiresInfo()
+  {
+    var p = new LlamaServerParams
+    {
+      ContextConfig = new ContextConfig
+      {
+        Slots = 1, Mode = ContextMode.TotalPool, PerSlotContextLimit = 1024,
+      },
+    };
+    var m = Find(Validate(p, Gguf()), CommandValidation.PerSlotLimitIgnoredByMode);
+
+    Assert.NotNull(m);
+    Assert.Equal(ValidationSeverity.Info, m!.Severity);
+    Assert.Contains("1024", m.Text);
+    Assert.Contains("Общий пул", m.Text);
+  }
+
+  // (b) ModelDefault + лимит на слот → то же (лимит не эмитируется и тут).
+  [Fact]
+  public void PerSlotLimitIgnoredByMode_ModelDefaultWithLimit_FiresInfo()
+  {
+    var p = new LlamaServerParams
+    {
+      ContextConfig = new ContextConfig
+      {
+        Slots = 1, Mode = ContextMode.ModelDefault, PerSlotContextLimit = 1024,
+      },
+    };
+    var m = Find(Validate(p, Gguf()), CommandValidation.PerSlotLimitIgnoredByMode);
+
+    Assert.NotNull(m);
+    Assert.Contains("По умолчанию модели", m!.Text);
+  }
+
+  // (c) PerSlotLimit + лимит на слот → правила нет (режим правильно использует лимит).
+  [Fact]
+  public void PerSlotLimitIgnoredByMode_PerSlotLimit_NoFinding()
+  {
+    var p = new LlamaServerParams
+    {
+      ContextConfig = new ContextConfig
+      {
+        Slots = 1, Mode = ContextMode.PerSlotLimit, PerSlotContextLimit = 1024,
+      },
+    };
+    Assert.False(Has(Validate(p, Gguf()), CommandValidation.PerSlotLimitIgnoredByMode));
+  }
+
+  // (d) TotalPool + лимит не задан → правила нет.
+  [Fact]
+  public void PerSlotLimitIgnoredByMode_NoLimit_NoFinding()
+  {
+    var p = new LlamaServerParams
+    {
+      ContextConfig = new ContextConfig { Slots = 1, Mode = ContextMode.TotalPool },
+    };
+    Assert.False(Has(Validate(p, Gguf()), CommandValidation.PerSlotLimitIgnoredByMode));
+  }
+
+  // Граница: лимит = 0 (не >0) → правила нет.
+  [Fact]
+  public void PerSlotLimitIgnoredByMode_ZeroLimit_NoFinding()
+  {
+    var p = new LlamaServerParams
+    {
+      ContextConfig = new ContextConfig
+      {
+        Slots = 1, Mode = ContextMode.TotalPool, PerSlotContextLimit = 0,
+      },
+    };
+    Assert.False(Has(Validate(p, Gguf()), CommandValidation.PerSlotLimitIgnoredByMode));
+  }
+
   [Fact]
   public void PerSlotCapIneffective_UnifiedOn_LimitBelowFullPool_NoFalsePositive()
   {
@@ -272,17 +352,17 @@ public class CommandValidationTests
     Assert.False(Has(Validate(p, Gguf()), CommandValidation.CacheIdleSlotsWithoutRam));
   }
 
-  // ==================== 8. FitWithSplitModeTensor (Error) =============================
+  // ==================== 8. FitWithSplitModeTensor (Warning) ===========================
 
   [Fact]
-  public void FitWithSplitModeTensor_AutoAndTensor_FiresError()
+  public void FitWithSplitModeTensor_AutoAndTensor_FiresWarning()
   {
     var p = new LlamaServerParams { ModeIndex = 0, SplitMode = "tensor" };
     var m = Find(Validate(p, Gguf()), CommandValidation.FitWithSplitModeTensor);
 
     Assert.NotNull(m);
-    // Server упадёт (fit.cpp throw SPLIT_MODE_TENSOR) → именно Error.
-    Assert.Equal(ValidationSeverity.Error, m!.Severity);
+    // Server НЕ падает: fit.cpp молча отключает --fit (throw перехвачен в LOG_WRN) → Warning.
+    Assert.Equal(ValidationSeverity.Warning, m!.Severity);
   }
 
   [Fact]
@@ -357,6 +437,43 @@ public class CommandValidationTests
     Assert.Equal("--spec-draft-type-k", m!.Parameter);
   }
 
+  // ==================== 12. LoadModeNotAllowed (Error) ================================
+
+  [Theory]
+  [InlineData("auto")]
+  [InlineData("none")]
+  [InlineData("mmap")]
+  [InlineData("mlock")]
+  [InlineData("mmap+mlock")]
+  [InlineData("dio")]
+  public void LoadModeNotAllowed_AllowedValues_NoFinding(string value)
+  {
+    var p = new LlamaServerParams { LoadMode = value };
+    Assert.False(Has(Validate(p, Gguf()), CommandValidation.LoadModeNotAllowed));
+  }
+
+  [Theory]
+  [InlineData("f42")]
+  [InlineData("FAT32")]
+  [InlineData("auto ")]
+  public void LoadModeNotAllowed_DisallowedValues_FiresError(string value)
+  {
+    var p = new LlamaServerParams { LoadMode = value };
+    var m = Find(Validate(p, Gguf()), CommandValidation.LoadModeNotAllowed);
+
+    Assert.NotNull(m);
+    Assert.Equal(ValidationSeverity.Error, m!.Severity);
+    Assert.Equal("--load-mode", m.Parameter);
+  }
+
+  [Fact]
+  public void LoadModeNotAllowed_EmptyString_NoFinding()
+  {
+    // "" = нейтральный дефолт (не эмитируется) → валидация не срабатывает.
+    var p = new LlamaServerParams { LoadMode = "" };
+    Assert.False(Has(Validate(p, Gguf()), CommandValidation.LoadModeNotAllowed));
+  }
+
   // ==================== 10. MtpWithoutMtp (Warning) ====================================
 
   [Fact]
@@ -383,7 +500,43 @@ public class CommandValidationTests
     Assert.False(Has(Validate(p, Gguf(hasMtp: true)), CommandValidation.MtpWithoutMtp));
   }
 
-  // ==================== 11. ManualSplitWithoutDevices (Warning) =======================
+  // Внешняя голова (standalone draft) работает и без встроенной MTP — поэтому MtpWithoutMtp
+  // не даем, когда голова выбрана (штатный сценарий, а не ошибка).
+  [Fact]
+  public void MtpWithoutMtp_ExternalHeadChosen_NoFinding()
+  {
+    var p = new LlamaServerParams { MtpAvailable = false, MtpChecked = true, ExternalMtpHeadPath = "/models/head-mtp.gguf" };
+    Assert.False(Has(Validate(p, Gguf(hasMtp: false)), CommandValidation.MtpWithoutMtp));
+  }
+
+  // ==================== 11. ExternalMtpHeadWithoutMtp (Warning) =======================
+
+  [Fact]
+  public void ExternalMtpHeadWithoutMtp_HeadSetButMtpOff_FiresWarning()
+  {
+    var p = new LlamaServerParams { MtpChecked = false, ExternalMtpHeadPath = "/models/head-mtp.gguf" };
+    var m = Find(Validate(p, Gguf(hasMtp: false)), CommandValidation.ExternalMtpHeadWithoutMtp);
+
+    Assert.NotNull(m);
+    Assert.Equal(ValidationSeverity.Warning, m!.Severity);
+    Assert.Equal("--spec-draft-model", m.Parameter);
+  }
+
+  [Fact]
+  public void ExternalMtpHeadWithoutMtp_HeadSetAndMtpOn_NoFinding()
+  {
+    var p = new LlamaServerParams { MtpChecked = true, ExternalMtpHeadPath = "/models/head-mtp.gguf" };
+    Assert.False(Has(Validate(p, Gguf(hasMtp: false)), CommandValidation.ExternalMtpHeadWithoutMtp));
+  }
+
+  [Fact]
+  public void ExternalMtpHeadWithoutMtp_NoHead_NoFinding()
+  {
+    var p = new LlamaServerParams { MtpChecked = false };
+    Assert.False(Has(Validate(p, Gguf(hasMtp: false)), CommandValidation.ExternalMtpHeadWithoutMtp));
+  }
+
+  // ==================== 12. ManualSplitWithoutDevices (Warning) =======================
 
   [Fact]
   public void ManualSplitWithoutDevices_ManualAndEmptyDevices_FiresWarning()

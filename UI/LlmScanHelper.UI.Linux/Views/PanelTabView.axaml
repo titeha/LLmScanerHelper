@@ -4,12 +4,16 @@
              xmlns:lsc="clr-namespace:LlmScanHelper.Models.Command;assembly=LlmScanHelper.Core"
              xmlns:t="clr-namespace:LlmScanHelper.Texts;assembly=LlmScanHelper.UI.Common"
              xmlns:views="clr-namespace:LlmScanHelper.Views"
+             xmlns:local="clr-namespace:LlmScanHelper;assembly=LLMScanHelper"
              xmlns:converters="clr-namespace:Avalonia.Controls.Converters;assembly=Avalonia.Controls"
+             xmlns:dc="clr-namespace:Avalonia.Data.Converters;assembly=Avalonia.Base"
              x:Class="LlmScanHelper.Views.PanelTabView">
 
   <UserControl.Resources>
     <!-- Встроенный конвертер: enum → bool (сравнение с ConverterParameter). Не добавляет код (§3). -->
     <converters:EnumToBoolConverter x:Key="CtxCvt" />
+    <!-- Внешняя MTP-голова: полный путь → имя файла без расширения (combobox, см. MtpHeadPath). -->
+    <local:PathToNameConverter x:Key="PathToName" />
   </UserControl.Resources>
   <DockPanel>
         <!-- Инструментальная полоса -->
@@ -130,9 +134,10 @@
                     <TextBox Width="90"
                              Text="{Binding PerSlotContextLimit}"
                              VerticalContentAlignment="Center"
-                             IsEnabled="{Binding ElementName=CtxMode, Path=SelectedValue, Converter={StaticResource CtxCvt}, ConverterParameter={x:Static lsc:ContextMode.PerSlotLimit}}"
+                             IsEnabled="{Binding IsPerSlotLimitMode}"
                              ToolTip.Tip="{x:Static t:ToolTips.PerSlotContextLimit}" />
                     <Slider Width="280"
+                            IsEnabled="{Binding IsPerSlotLimitMode}"
                             Margin="8,0,0,0"
                             Minimum="1024"
                             Maximum="{Binding MaxContext}"
@@ -140,6 +145,12 @@
                             ToolTip.Tip="{x:Static t:ToolTips.PerSlotContextLimit}" />
                     <TextBlock Text="токенов"
                                Foreground="#666666"
+                               Margin="0,4,0,0"
+                               VerticalAlignment="Center" />
+                    <!-- B2: подпись режима, когда «лимит на слот» заблокирован; в PerSlotLimit — скрыто. -->
+                    <TextBlock Text="{Binding PerSlotModeHint}"
+                               Foreground="#666666"
+                               IsVisible="{Binding IsPerSlotLimitMode, Converter={x:Static dc:BoolConverters.Not}}"
                                Margin="0,4,0,0"
                                VerticalAlignment="Center" />
                   </StackPanel>
@@ -197,6 +208,32 @@
                               ItemsSource="{Binding FlashOptions}"
                               SelectedItem="{Binding Flash}"
                               ToolTip.Tip="{x:Static t:ToolTips.Flash}" />
+                    <!-- Загрузка модели (-lm) / Ленивая загрузка (-lzm), по-модельно (D1). -->
+                    <TextBlock Text="Загрузка модели (-lm):"
+                               VerticalAlignment="Center"
+                               Margin="16,0,6,0" />
+                    <ComboBox Width="200"
+                              SelectedValue="{Binding LoadMode}"
+                              SelectedValueBinding="{Binding Path=Tag, RelativeSource={RelativeSource Self}}"
+                              ToolTip.Tip="{x:Static t:ToolTips.LoadMode}">
+                      <ComboBoxItem Tag="" Content="по умолчанию (auto)" />
+                      <ComboBoxItem Tag="none" Content="none" />
+                      <ComboBoxItem Tag="mmap" Content="mmap" />
+                      <ComboBoxItem Tag="mlock" Content="mlock" />
+                      <ComboBoxItem Tag="mmap+mlock" Content="mmap+mlock" />
+                      <ComboBoxItem Tag="dio" Content="dio" />
+                    </ComboBox>
+                    <TextBlock Text="Ленивая загрузка (-lzm):"
+                               VerticalAlignment="Center"
+                               Margin="16,0,6,0" />
+                    <ComboBox Width="200"
+                              SelectedValue="{Binding LazyMode}"
+                              SelectedValueBinding="{Binding Path=Tag, RelativeSource={RelativeSource Self}}"
+                              ToolTip.Tip="{x:Static t:ToolTips.LazyMode}">
+                      <ComboBoxItem Tag="" Content="по умолчанию (auto)" />
+                      <ComboBoxItem Tag="on" Content="on" />
+                      <ComboBoxItem Tag="off" Content="off" />
+                    </ComboBox>
                   </StackPanel>
                 </StackPanel>
               </HeaderedContentControl>
@@ -416,8 +453,27 @@
                   </StackPanel>
 
                   <!-- Возможность — свой раскрываемый контейнер; в модели отсутствует — не показывается. -->
-                  <Expander Header="MTP (draft-mtp)" IsExpanded="True" Margin="0,6,0,0">
+                  <Expander Header="MTP (draft-mtp)" IsExpanded="True" Margin="0,6,0,0" IsVisible="{Binding IsMtpSectionVisible}">
                     <StackPanel Margin="0,3,0,0">
+                      <!-- Внешняя MTP-голова: видна, только если у модели есть кандидат.
+                           Внутри combobox хранится полный путь (SelectedItem), показывается только
+                           имя файла без расширения (DataTemplate + converter). -->
+                      <StackPanel Orientation="Horizontal" IsVisible="{Binding HasExternalMtpHead}">
+                        <TextBlock Text="внешняя голова:"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,6,0" />
+                        <ComboBox Width="420"
+                                  ItemsSource="{Binding ExternalMtpHeadCandidates}"
+                                  SelectedItem="{Binding ExternalMtpHeadPath}"
+                                  IsEnabled="{Binding IsMtpControlsEnabled}"
+                                  ToolTip.Tip="{x:Static t:ToolTips.ExternalMtpHead}">
+                          <ComboBox.ItemTemplate>
+                            <DataTemplate>
+                              <TextBlock Text="{Binding Converter={StaticResource PathToName}}" />
+                            </DataTemplate>
+                          </ComboBox.ItemTemplate>
+                        </ComboBox>
+                      </StackPanel>
                       <StackPanel Orientation="Horizontal">
                         <CheckBox Content="включить"
                                   IsChecked="{Binding MtpChecked}"

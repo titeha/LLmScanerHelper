@@ -87,6 +87,106 @@ public class SettingsV5RoundtripTests
     finally { if (File.Exists(tmp)) File.Delete(tmp); }
   }
 
+  // ---- B4 (Q2): дешёвое обнуление унаследованного Global.PerSlotContextLimit ----
+
+  [Fact]
+  public void Global_PerSlot_When_TotalPool_Is_Nulled_On_Load()
+  {
+    string tmp = TempFile();
+    try
+    {
+      var s = new AppSettings
+      {
+        SettingsVersion = "5.0",
+        Global = new GlobalParams { Mode = ContextMode.TotalPool, PerSlotContextLimit = 1024 },
+      };
+      var store = new SettingsStore(tmp);
+      store.Save(s);
+
+      var loaded = new SettingsStore(tmp);
+      loaded.Load();
+
+      Assert.Null(loaded.Settings.Global.PerSlotContextLimit);
+      // Файл не пишется (критерий 4): загрузка меняет только память, на диске лимит остаётся 1024.
+      Assert.Contains("\"PerSlotContextLimit\": 1024", File.ReadAllText(tmp));
+    }
+    finally { if (File.Exists(tmp)) File.Delete(tmp); }
+  }
+
+  [Fact]
+  public void Global_PerSlot_When_PerSlotLimit_Is_Preserved_On_Load()
+  {
+    string tmp = TempFile();
+    try
+    {
+      var s = new AppSettings
+      {
+        SettingsVersion = "5.0",
+        Global = new GlobalParams { Mode = ContextMode.PerSlotLimit, PerSlotContextLimit = 65536 },
+      };
+      var store = new SettingsStore(tmp);
+      store.Save(s);
+
+      var loaded = new SettingsStore(tmp);
+      loaded.Load();
+
+      Assert.Equal(65536, loaded.Settings.Global.PerSlotContextLimit);
+    }
+    finally { if (File.Exists(tmp)) File.Delete(tmp); }
+  }
+
+  [Fact]
+  public void Global_PerSlot_When_ModelDefault_Is_Nulled_On_Load()
+  {
+    string tmp = TempFile();
+    try
+    {
+      var s = new AppSettings
+      {
+        SettingsVersion = "5.0",
+        Global = new GlobalParams { Mode = ContextMode.ModelDefault, PerSlotContextLimit = 1024 },
+      };
+      var store = new SettingsStore(tmp);
+      store.Save(s);
+
+      var loaded = new SettingsStore(tmp);
+      loaded.Load();
+
+      Assert.Null(loaded.Settings.Global.PerSlotContextLimit);
+    }
+    finally { if (File.Exists(tmp)) File.Delete(tmp); }
+  }
+
+  [Fact]
+  public void Global_PerSlot_Load_Is_Idempotent()
+  {
+    string tmp = TempFile();
+    try
+    {
+      // Обнуление: двойная загрузка одного файла → тот же результат (null).
+      {
+        var s = new AppSettings { SettingsVersion = "5.0", Global = new GlobalParams
+          { Mode = ContextMode.TotalPool, PerSlotContextLimit = 1024 } };
+        new SettingsStore(tmp).Save(s);
+        var first = new SettingsStore(tmp); first.Load();
+        var second = new SettingsStore(tmp); second.Load();
+        Assert.Null(first.Settings.Global.PerSlotContextLimit);
+        Assert.Null(second.Settings.Global.PerSlotContextLimit);
+      }
+      // Сохранение: двойная загрузка → значение остаётся 65536.
+      {
+        var s = new AppSettings { SettingsVersion = "5.0", Global = new GlobalParams
+          { Mode = ContextMode.PerSlotLimit, PerSlotContextLimit = 65536 } };
+        new SettingsStore(tmp).Save(s);
+        var first = new SettingsStore(tmp); first.Load();
+        var second = new SettingsStore(tmp); second.Load();
+        Assert.Equal(65536, first.Settings.Global.PerSlotContextLimit);
+        Assert.Equal(65536, second.Settings.Global.PerSlotContextLimit);
+      }
+    }
+    finally { if (File.Exists(tmp)) File.Delete(tmp); }
+  }
+
   [Fact]
   public void Global_TriState_Default_Not_Emitted_In_File()
   {
@@ -146,6 +246,58 @@ public class SettingsV5RoundtripTests
       Assert.Equal("on", ms.ReasoningMode);
       Assert.Equal(TriStateFlag.On, ms.ReasoningPreserve);
       Assert.Equal("high", ms.ReasoningEffort);
+    }
+    finally { if (File.Exists(tmp)) File.Delete(tmp); }
+  }
+
+  [Fact]
+  public void ModelExternalMtpHead_RoundTrip()
+  {
+    string tmp = TempFile();
+    try
+    {
+      var s = new AppSettings
+      {
+        SettingsVersion = "5.0",
+        PerModel = new()
+        {
+          ["W:\\Models\\a.gguf"] = new ModelSettings
+          {
+            ExternalMtpHeadPath = "W:\\Models\\head-mtp.gguf",
+          }
+        }
+      };
+      var store = new SettingsStore(tmp);
+      store.Save(s);
+
+      var loaded = new SettingsStore(tmp);
+      loaded.Load();
+
+      var ms = loaded.Settings.PerModel["W:\\Models\\a.gguf"];
+      Assert.Equal("W:\\Models\\head-mtp.gguf", ms.ExternalMtpHeadPath);
+    }
+    finally { if (File.Exists(tmp)) File.Delete(tmp); }
+  }
+
+  [Fact]
+  public void ModelExternalMtpHead_Default_Empty_Not_Emitted()
+  {
+    string tmp = TempFile();
+    try
+    {
+      var s = new AppSettings
+      {
+        SettingsVersion = "5.0",
+        PerModel = new()
+        {
+          ["W:\\Models\\a.gguf"] = new ModelSettings { },
+        }
+      };
+      var store = new SettingsStore(tmp);
+      store.Save(s);
+
+      string file = File.ReadAllText(tmp);
+      Assert.DoesNotContain("ExternalMtpHeadPath", file);
     }
     finally { if (File.Exists(tmp)) File.Delete(tmp); }
   }

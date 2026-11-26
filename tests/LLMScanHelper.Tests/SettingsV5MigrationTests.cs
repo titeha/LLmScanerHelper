@@ -547,4 +547,133 @@ public class SettingsV5MigrationTests
     }
     finally { if (File.Exists(tmp)) File.Delete(tmp); }
   }
+
+  // ---- 16. C2: существующий профиль не перезаписывается Global (контекст/KV поля) ----
+
+  // Существующие тесты покрывали только скаляры Batch/Slots/Threads. C2 фиксирует то же
+  // для полей контекста/KV (Mode/PerSlotContextLimit/KvOffload/CacheIdleSlots), где «не задано»
+  // = TotalPool / null / TriStateFlag.Default: явные значения профиля должны сохраниться.
+  [Fact]
+  public void MigratePerModel_DoesNotOverwrite_Explicit_Context_Kv_Fields() // приёмка (b)
+  {
+    var s = new AppSettings
+    {
+      SettingsVersion = "5.0",
+      Global = new GlobalParams
+      {
+        Mode = ContextMode.PerSlotLimit,
+        PerSlotContextLimit = 1024,
+        Slots = 4,
+        KvOffload = TriStateFlag.On,
+        CacheIdleSlots = TriStateFlag.On,
+      },
+      PerModel = new()
+      {
+        // Профиль явно задает контекст/KV — Global его не должен перезаписать.
+        ["W:\\Models\\explicit.gguf"] = new ModelSettings
+        {
+          Mode = ContextMode.ModelDefault,
+          PerSlotContextLimit = 64944,
+          KvOffload = TriStateFlag.Off,
+          CacheIdleSlots = TriStateFlag.Off,
+          Slots = 2,
+        }
+      }
+    };
+
+    SettingsMigrations.MigratePerModel(s);
+
+    var m = s.PerModel["W:\\Models\\explicit.gguf"];
+    Assert.Equal(ContextMode.ModelDefault, m.Mode);          // не PerSlotLimit из Global
+    Assert.Equal(64944, m.PerSlotContextLimit);              // не 1024 из Global
+    Assert.Equal(TriStateFlag.Off, m.KvOffload);             // не On из Global
+    Assert.Equal(TriStateFlag.Off, m.CacheIdleSlots);        // не On из Global
+    Assert.Equal(2, m.Slots);                                // скаляр тоже на месте
+  }
+
+  // ---- 17. C2: идемпотентность для полей контекста/KV ----
+
+  // Приёмка (c): повторный вызов ApplyGlobalDefaultsToModel для того же профиля не меняет
+  // его значения — даже когда Global задан не-дефолтными значениями контекста/KV.
+  [Fact]
+  public void ApplyGlobalDefaultsToModel_Idempotent_Context_Kv_Fields() // приёмка (c)
+  {
+    var g = new GlobalParams
+    {
+      Mode = ContextMode.PerSlotLimit,
+      PerSlotContextLimit = 512,
+      KvOffload = TriStateFlag.On,
+      CacheRamMiB = 2048,
+      CacheIdleSlots = TriStateFlag.On,
+      Batch = 1024,
+      Temp = 0.5,
+    };
+    var ms = new ModelSettings(); // все поля на дефолте → первый вызов копирует всё
+
+    SettingsMigrations.ApplyGlobalDefaultsToModel(ms, g);
+
+    // Зафиксируем результат первого вызова.
+    var mode = ms.Mode;
+    var perSlot = ms.PerSlotContextLimit;
+    var kv = ms.KvOffload;
+    var cache = ms.CacheRamMiB;
+    var idle = ms.CacheIdleSlots;
+    var batch = ms.Batch;
+    var temp = ms.Temp;
+
+    // Второй вызов — ничего не должен изменить.
+    SettingsMigrations.ApplyGlobalDefaultsToModel(ms, g);
+
+    Assert.Equal(mode, ms.Mode);
+    Assert.Equal(perSlot, ms.PerSlotContextLimit);
+    Assert.Equal(kv, ms.KvOffload);
+    Assert.Equal(cache, ms.CacheRamMiB);
+    Assert.Equal(idle, ms.CacheIdleSlots);
+    Assert.Equal(batch, ms.Batch);
+    Assert.Equal(temp, ms.Temp);
+  }
+
+  // ---- 18. C2: реальные профили (фикстура 25 записей) не сломаны миграцией ----
+
+  // Приёмка (d): фикстура повторяет форму реального settings.json (план §1.1):
+  // Global = TotalPool / PerSlot 1024 / Slots 1; 25 профилей, из них большинство —
+  // TotalPool с унаследованным PerSlot=1024, пара — PerSlotLimit / ModelDefault с явными
+  // значениями. Уже мигрированный файл (5.1): повторный прогон миграции ничего не ломает
+  // и не перезаписывает явные значения.
+  [Fact]
+  public void RealProfiles_Fixture_TwentyFive_Not_Broken_By_Migration() // приёмка (d)
+  {
+    var perModel = new Dictionary<string, ModelSettings>(StringComparer.OrdinalIgnoreCase);
+    for (int i = 0; i < 23; i++)
+      // Большинство профилей — общий пул, унаследованный PerSlot=1024 (как в реальном файле).
+      perModel[$"W:\\Models\\model-{i:D2}.gguf"] =
+        new ModelSettings { Mode = ContextMode.TotalPool, PerSlotContextLimit = 1024, Context = 262144 };
+    // Два профиля с явными настройками (реальные gpt-oss-20b / DeepSeek-V4-Flash из §1.1).
+    perModel["W:\\Models\\gpt-oss-20b-F16.gguf"] =
+      new ModelSettings { Mode = ContextMode.PerSlotLimit, PerSlotContextLimit = 64944, Context = 131072 };
+    perModel["W:\\Models\\deepseek-v4-flash.gguf"] =
+      new ModelSettings { Mode = ContextMode.ModelDefault, PerSlotContextLimit = 64944, Context = 262144 };
+
+    var s = new AppSettings { SettingsVersion = "5.1", Global = new GlobalParams(), PerModel = perModel };
+    Assert.Equal(25, s.PerModel.Count);
+
+    // Уже мигрированный файл: двойной прогон миграции — идемпотентен.
+    SettingsMigrations.MigratePerModel(s);
+    SettingsMigrations.MigratePerModel(s);
+
+    Assert.Equal("5.1", s.SettingsVersion);
+
+    // Явные профили сохранены как есть (не перезаписаны Global).
+    var gpt = s.PerModel["W:\\Models\\gpt-oss-20b-F16.gguf"];
+    Assert.Equal(ContextMode.PerSlotLimit, gpt.Mode);
+    Assert.Equal(64944, gpt.PerSlotContextLimit);
+    var ds = s.PerModel["W:\\Models\\deepseek-v4-flash.gguf"];
+    Assert.Equal(ContextMode.ModelDefault, ds.Mode);
+    Assert.Equal(64944, ds.PerSlotContextLimit);
+
+    // Остальные 23 — остались TotalPool с PerSlot=1024.
+    Assert.All(
+      s.PerModel.Values.Where(m => m.Context == 262144 && m.PerSlotContextLimit == 1024),
+      m => Assert.Equal(ContextMode.TotalPool, m.Mode));
+  }
 }

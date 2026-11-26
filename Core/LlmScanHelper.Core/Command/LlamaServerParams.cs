@@ -43,6 +43,10 @@ public sealed record LlamaServerParams
   public int CpuMaskBatch { get; init; } = 0;
   public int CpuStrictBatch { get; init; } = 0;
   public string Flash { get; init; } = "auto";
+  // Способ загрузки весов / ленивое чтение (по-модельно, Q4). "" = не эмитировать
+  // (нейтральный дефолт — инвариант CONTEXT §5.3: строка baseline не меняется).
+  public string LoadMode { get; init; } = "";
+  public string LazyMode { get; init; } = "";
   public bool Perf { get; init; } = true;
 
   // Поведение сервера
@@ -68,7 +72,7 @@ public sealed record LlamaServerParams
   public double FrequencyPenalty { get; init; } = AppDefaults.DefaultFrequencyPenalty;
   public int Seed { get; init; } = AppDefaults.DefaultSeed;
 
-  // MTP (draft-mtp)
+  // MTP (draft-mtp): встроенные слои модели
   public bool MtpAvailable { get; init; }
   public bool MtpChecked { get; init; }
   public int DraftMax { get; init; } = 3;
@@ -76,6 +80,12 @@ public sealed record LlamaServerParams
   public double DraftP { get; init; } = 0;
   public string DraftK { get; init; } = "q8_0";
   public string DraftV { get; init; } = "q8_0";
+
+  // Внешняя MTP-голова (standalone draft, --spec-draft-model). Путь к файлу-черновику; пусто,
+  // если голова не выбрана. Отличается от встроенной MTP (draft-mtp) — это отдельный файл, а не
+  // слои модели (см. LlamaServerCommandBuilder). Решение владельца: приоритет у внешней головы,
+  // если она выбрана; иначе — встроенная (взаимоисключающие пути в builder: else-if).
+  public string? ExternalMtpHeadPath { get; init; }
 
   // Reasoning
   public string ReasoningMode { get; init; } = AppDefaults.DefaultReasoningMode;

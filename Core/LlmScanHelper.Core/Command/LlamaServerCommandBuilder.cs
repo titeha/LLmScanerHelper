@@ -70,6 +70,13 @@ public static class LlamaServerCommandBuilder
     if (!string.IsNullOrWhiteSpace(devices))
       sb.Append(" --device ").Append(devices);
 
+    // ── Загрузка модели (по-модельно, Q4): --load-mode / --lazy-mode, только при непустом.
+    // Нейтральный дефолт "" не эмитируется (CONTEXT §5.3: строка baseline не меняется).
+    if (!string.IsNullOrEmpty(p.LoadMode))
+      sb.Append(" ").Append(ServerFlags.LoadMode).Append(' ').Append(p.LoadMode);
+    if (!string.IsNullOrEmpty(p.LazyMode))
+      sb.Append(" ").Append(ServerFlags.LazyMode).Append(' ').Append(p.LazyMode);
+
     if (p.ModeIndex == 0)
     {
       // AUTO: НЕ задаём точный -ngl и НЕ задаём --tensor-split.
@@ -101,13 +108,13 @@ public static class LlamaServerCommandBuilder
     ContextConfig cc = p.ContextConfig ?? ContextConfig.FromLegacy(p.Slots, p.Context);
 
     // -c в том же месте, что и раньше — чтобы baseline-строка не менялась.
-    // Решение F1: -c задаётся во всех режимах, кроме «по умолчанию модели».
-    //   TotalPool → явный TotalContext.
-    //   PerSlotLimit → вычисляемый пул slots*per-slot (server.cpp:167), если TotalContext
-    //     явно не задан — тогда -c и --kv-unified-per-slot согласованы (пул = slots*per-slot).
+    // Политика B1 (решение Q1): -c эмитируется только при явном TotalContext.
+    //   TotalPool → явный TotalContext (из UI).
+    //   PerSlotLimit → -c НЕ эмитируется: сервер сам считает общий пул n_parallel × per-slot
+    //     (tools/server/server.cpp:136-143); явный -c отключает авто-размерение и даёт oversize
+    //     пула в slots раз. ComputedTotalContext здесь больше не участвует.
     //   ModelDefault → -c не эмитируется (контекст из модели).
-    int? ctxSize = cc.TotalContext
-      ?? (cc.Mode == ContextMode.PerSlotLimit ? (int?)cc.ComputedTotalContext : null);
+    int? ctxSize = cc.TotalContext;
     if (cc.Mode != ContextMode.ModelDefault && ctxSize is { } totalCtx)
       sb.Append(" ").Append(ServerFlags.CtxSizeShort).Append(' ').Append(totalCtx);
 
@@ -123,8 +130,11 @@ public static class LlamaServerCommandBuilder
 
     // ── Unified KV (tri-state) — единый буфер на все последовательности ──
     AppendTri(sb, cc.UnifiedKv, ServerFlags.KvUnified, ServerFlags.NoKvUnified);
-    // ── Лимит контекста на слот (server.cpp:167, server-context.cpp:4026) ──
-    if (cc.PerSlotContextLimit is { } perSlot && perSlot > 0)
+    // ── Лимит контекста на слот (tools/server/server.cpp:136-143, tools/server/server-context.cpp:5066-5073) ──
+    // B1: эмитится только в PerSlotLimit; в TotalPool/ModelDefault — не передаём (лимит не
+    // применяется, иначе n_ctx_slot режется до него). Контроль по режиму — в билдере, чтобы запрет
+    // работал на любом пути (не только через VM).
+    if (cc.Mode == ContextMode.PerSlotLimit && cc.PerSlotContextLimit is { } perSlot && perSlot > 0)
       sb.Append(" ").Append(ServerFlags.KvUnifiedPerSlot).Append(' ').Append(perSlot);
     // ── Кэш / idle slots / offload KV ──
     AppendValue(sb, cc.CacheRam, ServerFlags.CacheRam);
@@ -164,8 +174,25 @@ public static class LlamaServerCommandBuilder
       sb.Append(" --seed ").Append(p.Seed);
     }
 
-    // MTP (draft-mtp): только если доступен и включён
-    if (p.MtpAvailable && p.MtpChecked && g.HasMtp)
+    // Спекулятивное декодирование. Два взаимно исключающих пути (приоритет у внешней головы):
+    //  1. Внешняя MTP-голова (standalone draft): --spec-type draft-simple + --spec-draft-model <файл>.
+    //     Отдельный файл-черновик, работает и без встроенной MTP. KV-типы черновика (-ctkd/-ctvd)
+    //     не эмитируем — у standalone черновика свой KV-кэш (они специфичны для draft-mtp).
+    //  2. Встроенная MTP (draft-mtp): слои самой модели, только если модель её поддерживает.
+    if (p.MtpChecked && !string.IsNullOrEmpty(p.ExternalMtpHeadPath))
+    {
+      int dMax = p.DraftMax;
+      int dMin = Math.Min(p.DraftMin, dMax);
+      double dP = p.DraftP;
+
+      sb.Append(' ').Append(ServerFlags.SpecType).Append(' ').Append(ServerFlags.SpecTypeDraftSimple);
+      sb.Append(' ').Append(ServerFlags.SpecDraftModel).Append(" \"").Append((p.ExternalMtpHeadPath ?? "").Replace("\"", "\\\"")).Append('"');
+      sb.Append(' ').Append(ServerFlags.SpecDraftNMax).Append(' ').Append(dMax);
+      sb.Append(' ').Append(ServerFlags.SpecDraftNMin).Append(' ').Append(dMin);
+      if (dP > 0)
+        sb.Append(' ').Append(ServerFlags.SpecDraftPMin).Append(' ').Append(dP.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture));
+    }
+    else if (p.MtpAvailable && p.MtpChecked && g.HasMtp)
     {
       int dMax = p.DraftMax;
       int dMin = Math.Min(p.DraftMin, dMax);
@@ -195,7 +222,7 @@ public static class LlamaServerCommandBuilder
       // Бюджет и сообщение — при on и auto (не off).
       if (p.ReasoningMode != "off")
       {
-        // Семантика --reasoning-budget по help b49650adb: -1 = unrestricted (дефолт),
+        // Семантика --reasoning-budget по help cd959bae9: -1 = unrestricted (дефолт),
         // 0 = немедленный конец, N>0 = бюджет в токенах. Ниже — ПОЛИТИКА ПРИЛОЖЕНИЯ, а не
         // семантика сервера: при явном режиме «on» и 0 подставляем минимальный бюджет.
         int budget = p.ReasonBudget;

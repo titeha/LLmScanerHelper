@@ -60,3 +60,6 @@ settings.json.bad
 .serena/
 
 .agent/
+# Пустые артефакты (Windows-устройство "nul" / трейсеры) — не вносить в git
+nul
+nul-
