@@ -41,6 +41,7 @@ public static class CommandValidation
   public const string LoadModeNotAllowed = "LoadModeNotAllowed";
   public const string MtpWithoutMtp = "MtpWithoutMtp";
   public const string ExternalMtpHeadWithoutMtp = "ExternalMtpHeadWithoutMtp";
+  public const string ExternalMtpHeadTypeUnknown = "ExternalMtpHeadTypeUnknown";
   public const string ManualSplitWithoutDevices = "ManualSplitWithoutDevices";
   public const string InvalidTensorSplit = "InvalidTensorSplit";
   public const string ReasoningEffortUnsupported = "ReasoningEffortUnsupported";
@@ -60,6 +61,7 @@ public static class CommandValidation
     UbatchGtBatch, SlotsNonPositive, PerSlotNonPositive, PerSlotExceedsModelCtx,
     PerSlotCapIneffective, PerSlotLimitIgnoredByMode, TotalCtxExceedsModelCtx, CacheIdleSlotsWithoutRam,
     FitWithSplitModeTensor, KvTypeNotAllowed, MtpWithoutMtp, ExternalMtpHeadWithoutMtp,
+    ExternalMtpHeadTypeUnknown,
     ManualSplitWithoutDevices,
     InvalidTensorSplit, ReasoningEffortUnsupported, ReasoningEffortUnknownList,
     ReasoningEffortInvalidValue, ReasonPreserveUnconfirmed, KvUnifiedOffWithManySlots,
@@ -87,6 +89,7 @@ public static class CommandValidation
       [KvTypeNotAllowed] = (ValidationSeverity.Error, "тип KV вне 9 допустимых значений"),
       [MtpWithoutMtp] = (ValidationSeverity.Warning, "MTP включён, но в модели нет MTP/nextn-тензоров"),
       [ExternalMtpHeadWithoutMtp] = (ValidationSeverity.Warning, "внешняя MTP-голова выбрана, но MTP выключен"),
+      [ExternalMtpHeadTypeUnknown] = (ValidationSeverity.Warning, "внешняя MTP-голова прикреплена, но её тип (draft-mtp/draft-simple) не определён по заголовку GGUF — --spec-type/--spec-draft-model не сгенерируются"),
       [ManualSplitWithoutDevices] = (ValidationSeverity.Warning, "MANUAL без списка устройств (раскладка не определена)"),
       [InvalidTensorSplit] = (ValidationSeverity.Warning, "число ненулевых пропорций --tensor-split > числу выбранных устройств"),
       [ReasoningEffortUnsupported] = (ValidationSeverity.Warning, "effort выбран, но шаблон его не поддерживает"),
@@ -121,7 +124,8 @@ public static class CommandValidation
     RuleKvTypes(p, g, ctx, result);          // KvTypeNotAllowed
     RuleLoadMode(p, g, ctx, result);         // LoadModeNotAllowed
     RuleMtp(p, g, ctx, result);              // MtpWithoutMtp
-    RuleExternalMtpHead(p, g, ctx, result);  // ExternalMtpHeadWithoutMtp
+    RuleExternalMtpHead(p, g, ctx, result);       // ExternalMtpHeadWithoutMtp (L1: голова выбрана, MTP выключен)
+    RuleExternalMtpHeadTypeUnknown(p, g, ctx, result); // ExternalMtpHeadTypeUnknown (E3: тип головы не определён)
     RuleManualSplit(p, g, ctx, result);      // ManualSplitWithoutDevices / InvalidTensorSplit
     RuleReasoning(p, g, ctx, result);        // ReasoningEffort* / ReasonPreserve (S3: см. отчёт)
     RuleKvUnifiedOff(p, g, ctx, result);     // KvUnifiedOffWithManySlots
@@ -293,6 +297,28 @@ public static class CommandValidation
     if (!string.IsNullOrEmpty(p.ExternalMtpHeadPath) && !p.MtpChecked)
       out_.Add(new(ValidationSeverity.Warning, ExternalMtpHeadWithoutMtp,
         "Внешняя MTP-голова выбрана, но MTP выключен: --spec-type draft-simple с --spec-draft-model не будет сгенерирован. Включи MTP, чтобы черновик работал.", "--spec-draft-model"));
+  }
+
+  /// <summary>ExternalMtpHeadTypeUnknown (E3): внешняя MTP-голова прикреплена (путь задан), но её
+  /// тип не определён по заголовку GGUF (Unknown) — builder не эмитит --spec-type/--spec-draft-model,
+  /// голова не будет использована. Для MTP-голов (есть blk.&lt;last&gt;.nextn.eh_proj.weight)
+  /// используется draft-mtp (+ --spec-draft-type-k/-v), для остальных — draft-simple.</summary>
+  private static void RuleExternalMtpHeadTypeUnknown(LlamaServerParams p, GgufInfo? g, ContextConfig ctx, List<ValidationMessage> out_)
+  {
+    if (p.ExternalMtpHeadKind == ExternalMtpHeadKind.Unknown && !string.IsNullOrWhiteSpace(p.ExternalMtpHeadPath))
+      out_.Add(new(ValidationSeverity.Warning, ExternalMtpHeadTypeUnknown,
+        "Внешняя MTP-голова прикреплена, но её тип (draft-mtp/draft-simple) не определён по заголовку GGUF: --spec-type и --spec-draft-model не сгенерируются — голова не будет использована. Для MTP-голов (есть blk.<last>.nextn.eh_proj.weight) используется draft-mtp (+ --spec-draft-type-k/-v), для остальных — draft-simple. Проверьте файл головы.", "--spec-type"));
+  }
+
+  /// <summary>ExternalMtpHeadWithoutMtp (E3): внешняя MTP-голова прикреплена (путь задан), но её
+  /// тип не определён по заголовку GGUF (Unknown) — builder не эмитит --spec-type/--spec-draft-model,
+  /// голова не будет использована. Для MTP-голов (есть blk.&lt;last&gt;.nextn.eh_proj.weight)
+  /// используется draft-mtp (+ --spec-draft-type-k/-v), для остальных — draft-simple.</summary>
+  private static void RuleExternalMtpHeadWithoutMtp(LlamaServerParams p, GgufInfo? g, ContextConfig ctx, List<ValidationMessage> out_)
+  {
+    if (p.ExternalMtpHeadKind == ExternalMtpHeadKind.Unknown && !string.IsNullOrWhiteSpace(p.ExternalMtpHeadPath))
+      out_.Add(new(ValidationSeverity.Warning, ExternalMtpHeadWithoutMtp,
+        "Внешняя MTP-голова прикреплена, но её тип (draft-mtp/draft-simple) не определён по заголовку GGUF: --spec-type и --spec-draft-model не сгенерируются — голова не будет использована. Для MTP-голов (есть blk.<last>.nextn.eh_proj.weight) используется draft-mtp (+ --spec-draft-type-k/-v), для остальных — draft-simple. Проверьте файл головы.", "--spec-type"));
   }
 
   /// <summary>MANUAL-раскладка: ManualSplitWithoutDevices (нет устройств) / InvalidTensorSplit

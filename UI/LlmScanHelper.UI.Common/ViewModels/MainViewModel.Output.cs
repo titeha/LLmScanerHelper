@@ -93,7 +93,14 @@ namespace LlmScanHelper.ViewModels
       RepeatPenalty = RepeatPenalty, RepeatLastN = RepeatLastN, PresencePenalty = PresencePenalty,
       FrequencyPenalty = FrequencyPenalty, Seed = Seed,
       MtpAvailable = MtpAvailable, MtpChecked = MtpChecked, DraftMax = DraftMax, DraftMin = DraftMin,
-      DraftP = DraftP, DraftK = DraftK, DraftV = DraftV, ExternalMtpHeadPath = ExternalMtpHeadPath,
+      DraftP = DraftP, DraftK = DraftK, DraftV = DraftV,
+      // F2 гибрид (решение владельца C): путь — явный выбор пользователя (vm.ExternalMtpHeadPath,
+      // персистится в settings) приоритетен; иначе — лучший кандидат выбранной модели (E3: сканер
+      // классифицировал тип по GGUF-заголовку, один на папку). Тип головы — из модели.
+      ExternalMtpHeadKind = SelectedModel?.ExternalMtpHeadKind ?? ExternalMtpHeadKind.Unknown,
+      ExternalMtpHeadPath = !string.IsNullOrWhiteSpace(ExternalMtpHeadPath)
+        ? ExternalMtpHeadPath
+        : (SelectedModel?.ExternalMtpHeadPaths is { Count: > 0 } hs ? hs[0] : ""),
       ReasoningMode = ReasoningMode, ReasoningPreserve = ReasoningPreserve, OpOffload = OpOffload,
       MoeCacheMiB = MoeCacheMiB, CpuMoe = CpuMoe, NCpuMoe = NCpuMoe, ReasonBudget = ReasonBudget,
       ReasonBudgetMessage = ReasonBudgetMessage,

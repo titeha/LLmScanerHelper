@@ -118,152 +118,134 @@ public class GgufScannerGroupingTests
         Assert.Equal(new[] { 2, 3 }, beta.MissingShards);
     }
 
-    // ===================== draft =====================
+    // ===================== привязка MTP-голов (E4: привязка по папке + ранжирование) =====================
 
     [Fact]
-    public void Draft_файлы_помечаются_но_остаются_в_списке()
+    public void Голова_без_совпадения_имени_в_той_же_папке_привязывается()
     {
         using var tmp = new TempDir();
-        MakeFile(tmp.Dir, "Model-Q8_0.gguf");
-        MakeFile(tmp.Dir, "mtp-Model-shared-Q8_0.gguf");
-        MakeFile(tmp.Dir, "draft-Model.gguf");
-        MakeFile(tmp.Dir, "Foo-draft-Bar.gguf");
+        MakeFile(tmp.Dir, "SomeModel-Q8_0.gguf", 100);
+        MakeFile(tmp.Dir, "mtp-Ornith-head-Q8_0.gguf", 50); // имя не связано с моделью
 
         var res = GgufScannerService.Scan(tmp.Dir);
 
-        Assert.Equal(4, res.Models.Count); // скрытия нет
-        Assert.Equal(ModelKind.Main, res.Models.Single(m => m.FileName == "Model-Q8_0").Kind);
-        Assert.DoesNotContain("[draft]", res.Models.Single(m => m.FileName == "Model-Q8_0").DisplayName);
-        Assert.Equal(ModelKind.Draft, res.Models.Single(m => m.FileName == "mtp-Model-shared-Q8_0").Kind);
-        Assert.Equal(ModelKind.Draft, res.Models.Single(m => m.FileName == "draft-Model").Kind);
-        Assert.Equal(ModelKind.Draft, res.Models.Single(m => m.FileName == "Foo-draft-Bar").Kind);
-        // Q3 (S6): все draft-записи помечены суфксом [draft] в DisplayName.
-        foreach (var d in new[] { "mtp-Model-shared-Q8_0", "draft-Model", "Foo-draft-Bar" })
-            Assert.EndsWith(" [draft]", res.Models.Single(m => m.FileName == d).DisplayName);
+        Assert.Null(res.Error);
+        // Привязанная голова НЕ в каталоге моделей.
+        Assert.Single(res.Models);
+        var m = res.Models[0];
+        Assert.Equal("SomeModel-Q8_0", m.FileName);
+        Assert.Single(m.ExternalMtpHeadPaths);
+        Assert.Equal(Path.Combine(tmp.Dir, "mtp-Ornith-head-Q8_0.gguf"), m.ExternalMtpHeadPaths[0]);
     }
 
     [Fact]
-    public void Draft_шард_помечается_по_stem()
+    public void Похожие_голова_ранжируется_первой()
     {
         using var tmp = new TempDir();
-        MakeFile(tmp.Dir, "mtp-Model-00001-of-00002.gguf");
-        MakeFile(tmp.Dir, "mtp-Model-00002-of-00002.gguf");
+        MakeFile(tmp.Dir, "Alpha-Q8_0.gguf", 100);
+        MakeFile(tmp.Dir, "mtp-Beta-head-Q8_0.gguf", 30);   // не совпадает с именем модели
+        MakeFile(tmp.Dir, "mtp-Alpha-shared-Q8_0.gguf", 40); // совпадает с именем модели
 
         var res = GgufScannerService.Scan(tmp.Dir);
 
         var m = Assert.Single(res.Models);
-        Assert.True(m.IsSplit);
-        Assert.Equal("mtp-Model", m.FileName);
-        Assert.Equal(ModelKind.Draft, m.Kind);
-        // Q3 (S6): draft-шард-набор тоже помечен суфксом [draft] в DisplayName.
-        Assert.EndsWith(" [draft]", m.DisplayName);
+        Assert.Equal(2, m.ExternalMtpHeadPaths.Count);
+        // «похожая» (mtp-Alpha-…) первее, чем несвязанная (mtp-Beta-…).
+        Assert.Equal("mtp-Alpha-shared-Q8_0.gguf", Path.GetFileName(m.ExternalMtpHeadPaths[0]));
+        Assert.Equal("mtp-Beta-head-Q8_0.gguf", Path.GetFileName(m.ExternalMtpHeadPaths[1]));
     }
 
-    // ===================== внешние MTP-головы =====================
-
     [Fact]
-    public void Суфкс_голова_связывается_с_родителем_по_папке()
+    public void По_папке_голова_идут_ко_всем_моделям_и_не_в_каталоге()
     {
         using var tmp = new TempDir();
-        // У модели суфкс квантизации — у головы его нет: связь по границе разделителя.
-        MakeFile(tmp.Dir, "Qwen3-8-Flash-Next.Q4_K_M.gguf");
-        MakeFile(tmp.Dir, "Qwen3-8-Flash-Next-mtp.gguf");
+        MakeFile(tmp.Dir, "ModelA-Q8_0.gguf", 100);
+        MakeFile(tmp.Dir, "ModelB-Q8_0.gguf", 100);
+        MakeFile(tmp.Dir, "mtp-Head-Q8_0.gguf", 40);
+        MakeFile(tmp.Dir, "mtp-Head-shared-Q8_0.gguf", 40);
 
         var res = GgufScannerService.Scan(tmp.Dir);
 
-        var parent = res.Models.Single(m => m.FileName == "Qwen3-8-Flash-Next.Q4_K_M");
-        var head = res.Models.Single(m => m.FileName == "Qwen3-8-Flash-Next-mtp");
-        Assert.Equal(ModelKind.Main, parent.Kind);
-        Assert.Equal(ModelKind.Draft, head.Kind);
-        // Голова осталась отдельной записью — скрытия нет.
         Assert.Equal(2, res.Models.Count);
-        Assert.Single(parent.ExternalMtpHeadPaths);
-        Assert.Equal(head.FullPath, parent.ExternalMtpHeadPaths[0]);
+        Assert.All(res.Models, m => Assert.Equal(2, m.ExternalMtpHeadPaths.Count));
+        // голов в каталоге моделей нет вообще.
+        Assert.DoesNotContain(res.Models, m => IsExternalHead(m.FileName));
     }
 
     [Fact]
-    public void Префкс_голова_связывается_с_родителем()
+    public void Draft_шард_набор_привязывается_одной_записью_к_моделям_папки()
     {
         using var tmp = new TempDir();
-        MakeFile(tmp.Dir, "Qwen3-8-Flash-Next.Q4_K_M.gguf");
-        MakeFile(tmp.Dir, "mtp-Qwen3-8-Flash-Next.gguf");
+        MakeFile(tmp.Dir, "Model-Q8_0.gguf", 100);
+        MakeFile(tmp.Dir, "mtp-Model-00001-of-00002.gguf", 30);
+        MakeFile(tmp.Dir, "mtp-Model-00002-of-00002.gguf", 30);
 
         var res = GgufScannerService.Scan(tmp.Dir);
 
-        var parent = res.Models.Single(m => m.FileName == "Qwen3-8-Flash-Next.Q4_K_M");
-        var head = res.Models.Single(m => m.FileName == "mtp-Qwen3-8-Flash-Next");
-        Assert.Single(parent.ExternalMtpHeadPaths);
-        Assert.Equal(head.FullPath, parent.ExternalMtpHeadPaths[0]);
+        var m = Assert.Single(res.Models);
+        Assert.Equal("Model-Q8_0", m.FileName);
+        Assert.Single(m.ExternalMtpHeadPaths);
+        // представитель — шард 00001.
+        Assert.Equal(Path.Combine(tmp.Dir, "mtp-Model-00001-of-00002.gguf"), m.ExternalMtpHeadPaths[0]);
     }
 
     [Fact]
-    public void Несколько_голов_даются_отсортированными_списком()
+    public void Папка_только_с_головой_даёт_предупреждение_и_ноль_моделей()
     {
         using var tmp = new TempDir();
-        MakeFile(tmp.Dir, "Model.Q4_K_M.gguf");
-        MakeFile(tmp.Dir, "mtp-Model.gguf");
-        MakeFile(tmp.Dir, "Model-draft.gguf");
+        MakeFile(tmp.Dir, "mtp-Ornith-head-Q8_0.gguf", 50);
 
         var res = GgufScannerService.Scan(tmp.Dir);
 
-        var parent = res.Models.Single(m => m.FileName == "Model.Q4_K_M");
-        Assert.Equal(2, parent.ExternalMtpHeadPaths.Count);
-        // Сортировка по имени (InvariantCulture, без регистра): «Model-draft» < «mtp-Model».
-        Assert.Equal("Model-draft.gguf", Path.GetFileName(parent.ExternalMtpHeadPaths[0]));
-        Assert.Equal("mtp-Model.gguf", Path.GetFileName(parent.ExternalMtpHeadPaths[1]));
+        Assert.Null(res.Error);
+        Assert.Empty(res.Models);
+        var w = Assert.Single(res.Warnings);
+        Assert.Contains("потерянные MTP-головы", w);
+        Assert.Contains("mtp-Ornith-head-Q8_0.gguf", w);
     }
 
     [Fact]
-    public void Без_головы_список_пуст_даже_если_рядом_черновики()
+    public void Голова_из_подпапки_к_модели_родителя_не_привязывается()
     {
         using var tmp = new TempDir();
-        MakeFile(tmp.Dir, "Model.Q4_K_M.gguf");
-        MakeFile(tmp.Dir, "unrelated-draft.gguf"); // stem «unrelated» — не наш родитель
+        var sub = Path.Combine(tmp.Dir, "sub");
+        MakeFile(tmp.Dir, "Model-Q8_0.gguf", 100);
+        MakeFile(sub, "mtp-Ornith-head-Q8_0.gguf", 50);
 
         var res = GgufScannerService.Scan(tmp.Dir);
 
-        var parent = res.Models.Single(m => m.FileName == "Model.Q4_K_M");
-        Assert.Empty(parent.ExternalMtpHeadPaths);
+        var m = Assert.Single(res.Models);
+        Assert.Empty(m.ExternalMtpHeadPaths);
+        // голова из подпапки — потерянная (в подпапке нет модели).
+        var w = Assert.Single(res.Warnings);
+        Assert.Contains("потерянные MTP-головы", w);
     }
 
     [Fact]
-    public void Голова_из_чужой_папки_не_связывается()
+    public void Предупреждение_потерянных_голов_доходит_через_ScanCatalogs()
     {
-        using var tmp = new TempDir();
-        MakeFile(tmp.Dir, "Model.Q4_K_M.gguf");
-        var sub = Path.Combine(tmp.Dir, "heads");
-        MakeFile(sub, "mtp-Model.gguf"); // та же папка, но не корень скана
+        using var a = new TempDir(); // папка только с головой
+        using var b = new TempDir();
+        MakeFile(b.Dir, "ok.gguf", 4);
+        MakeFile(a.Dir, "mtp-Ornith-head-Q8_0.gguf", 50);
 
-        var res = GgufScannerService.Scan(tmp.Dir);
+        var res = GgufScannerService.ScanCatalogs(new[] { a.Dir, b.Dir });
 
-        var parent = res.Models.Single(m => m.FileName == "Model.Q4_K_M");
-        Assert.Empty(parent.ExternalMtpHeadPaths);
+        Assert.Null(res.Error);
+        // модель из второго каталога на месте...
+        Assert.Single(res.Models);
+        // ...и потерянные головы доходят до UI через ScanCatalogs, а не теряются.
+        var w = Assert.Single(res.Warnings);
+        Assert.Contains("потерянные MTP-головы", w);
+        Assert.Contains("mtp-Ornith-head-Q8_0.gguf", w);
     }
 
-    [Fact]
-    public void Срединная_форма_не_связывается_с_родителем()
+    private static bool IsExternalHead(string fileName)
     {
-        using var tmp = new TempDir();
-        MakeFile(tmp.Dir, "Model-Q4_K_M.gguf");
-        MakeFile(tmp.Dir, "Foo-draft-Bar.gguf"); // «-draft» внутри — не маркер головы
-
-        var res = GgufScannerService.Scan(tmp.Dir);
-
-        var parent = res.Models.Single(m => m.FileName == "Model-Q4_K_M");
-        Assert.Empty(parent.ExternalMtpHeadPaths);
-    }
-
-    [Fact]
-    public void Префкс_голова_не_сливается_соседней_моделью_без_разделителя()
-    {
-        using var tmp = new TempDir();
-        MakeFile(tmp.Dir, "ModelX.Q4_K_M.gguf"); // «ModelX» — не начинается с границы «Model»
-        MakeFile(tmp.Dir, "mtp-Model.gguf");
-
-        var res = GgufScannerService.Scan(tmp.Dir);
-
-        var parent = res.Models.Single(m => m.FileName == "ModelX.Q4_K_M");
-        Assert.Empty(parent.ExternalMtpHeadPaths);
+        return fileName.StartsWith("mtp-", StringComparison.OrdinalIgnoreCase) ||
+              fileName.StartsWith("draft-", StringComparison.OrdinalIgnoreCase) ||
+              fileName.Contains("-mtp", StringComparison.OrdinalIgnoreCase) ||
+              fileName.Contains("-draft", StringComparison.OrdinalIgnoreCase);
     }
 
     // ===================== ложная группировка =====================

@@ -47,10 +47,11 @@ public class CommandValidationTests
   [Fact]
   public void Catalog_CountAndContainsAllRules()
   {
-    // Смена контракта (F1): объединение L1 (LoadModeNotAllowed) + L2 (5 правил) → 25.
-    // L1 тест ждал 20, L2 — 24; L1 добавил LoadModeNotAllowed, которого нет в L2-линии.
-    Assert.Equal(25, CommandValidation.All.Count());
-    Assert.Equal(25, CommandValidation.Catalog.Count);
+    // Смена контракта (F1→F2): F1 объединил L1 (LoadModeNotAllowed) + L2 (5 правил) + RoPE → 25;
+    // F2 добавил id ExternalMtpHeadTypeUnknown (E3: тип головы Unknown) → 26. Отклонение от
+    // формулировки task.md «25 id»: все правила F1 легитимны, оба внешних правила (L1 + E3) живут.
+    Assert.Equal(26, CommandValidation.All.Count());
+    Assert.Equal(26, CommandValidation.Catalog.Count);
     foreach (string id in CommandValidation.All)
       Assert.True(CommandValidation.Catalog.ContainsKey(id), $"каталог не содержит {id}");
   }
@@ -68,6 +69,7 @@ public class CommandValidationTests
   [InlineData(CommandValidation.KvTypeNotAllowed, ValidationSeverity.Error)]
   [InlineData(CommandValidation.MtpWithoutMtp, ValidationSeverity.Warning)]
   [InlineData(CommandValidation.ExternalMtpHeadWithoutMtp, ValidationSeverity.Warning)]
+  [InlineData(CommandValidation.ExternalMtpHeadTypeUnknown, ValidationSeverity.Warning)]
   [InlineData(CommandValidation.ManualSplitWithoutDevices, ValidationSeverity.Warning)]
   [InlineData(CommandValidation.InvalidTensorSplit, ValidationSeverity.Warning)]
   [InlineData(CommandValidation.ReasoningEffortUnsupported, ValidationSeverity.Warning)]
@@ -520,7 +522,8 @@ public class CommandValidationTests
     Assert.False(Has(Validate(p, Gguf(hasMtp: false)), CommandValidation.MtpWithoutMtp));
   }
 
-  // ==================== 11. ExternalMtpHeadWithoutMtp (Warning) =======================
+  // ==================== 10a. ExternalMtpHeadWithoutMtp (Warning, L1) ====================
+  // L1: голова выбрана (путь задан), но MTP выключен (MtpChecked=false) — черновик не эмитится.
 
   [Fact]
   public void ExternalMtpHeadWithoutMtp_HeadSetButMtpOff_FiresWarning()
@@ -547,7 +550,50 @@ public class CommandValidationTests
     Assert.False(Has(Validate(p, Gguf(hasMtp: false)), CommandValidation.ExternalMtpHeadWithoutMtp));
   }
 
-  // ==================== 12. ManualSplitWithoutDevices (Warning) =======================
+  // ==================== 10b. ExternalMtpHeadTypeUnknown (Warning, E3) ===================
+  // E3 / F2 (новый id): голова прикреплена (путь задан), но её тип не определён по GGUF (Unknown)
+  // — builder не эмитит --spec-type/--spec-draft-model. СМЕНА КОНТРАКТА (F2): раньше этот смысл
+  // тестировался под id ExternalMtpHeadWithoutMtp; теперь — под новым id ExternalMtpHeadTypeUnknown.
+
+  [Fact]
+  public void ExternalMtpHeadTypeUnknown_UnknownHeadWithPath_FiresWarning()
+  {
+    var p = new LlamaServerParams
+    {
+      ExternalMtpHeadKind = ExternalMtpHeadKind.Unknown,
+      ExternalMtpHeadPath = @"G:\Models\test\unreadable-head.gguf",
+    };
+    var m = Find(Validate(p, Gguf()), CommandValidation.ExternalMtpHeadTypeUnknown);
+
+    Assert.NotNull(m);
+    Assert.Equal(ValidationSeverity.Warning, m!.Severity);
+    Assert.Equal("--spec-type", m.Parameter);
+  }
+
+  [Fact]
+  public void ExternalMtpHeadTypeUnknown_NoHeadPath_NoFinding()
+  {
+    var p = new LlamaServerParams
+    {
+      ExternalMtpHeadKind = ExternalMtpHeadKind.Unknown,
+      ExternalMtpHeadPath = "",
+    };
+    Assert.False(Has(Validate(p, Gguf()), CommandValidation.ExternalMtpHeadTypeUnknown));
+  }
+
+  [Fact]
+  public void ExternalMtpHeadTypeUnknown_MtpHead_NoFinding()
+  {
+    // Тип определён (Mtp) — голова будет использована, предупреждение не нужно.
+    var p = new LlamaServerParams
+    {
+      ExternalMtpHeadKind = ExternalMtpHeadKind.Mtp,
+      ExternalMtpHeadPath = @"G:\Models\test\mtp-head.gguf",
+    };
+    Assert.False(Has(Validate(p, Gguf()), CommandValidation.ExternalMtpHeadTypeUnknown));
+  }
+
+  // ==================== 11. ManualSplitWithoutDevices (Warning) =======================
 
   [Fact]
   public void ManualSplitWithoutDevices_ManualAndEmptyDevices_FiresWarning()

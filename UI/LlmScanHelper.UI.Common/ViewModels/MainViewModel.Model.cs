@@ -49,6 +49,12 @@ namespace LlmScanHelper.ViewModels
     private string _infoReasoning = "-";
     public string InfoReasoning { get => _infoReasoning; private set => Set(ref _infoReasoning, value); }
 
+    // D5: инфо-строка «что заявлено в GGUF» для RoPE/YaRN (rope.scaling.type /
+    // rope.scaling.original_context_length / rope.freq_base). Читается из GgufInfo; дефолты
+    // сервера — linear / 1e7 / context_length.
+    private string _infoRope = "-";
+    public string InfoRope { get => _infoRope; private set => Set(ref _infoRope, value); }
+
     // Способности preserve / effort — отдельными строками (S9). Tri-state «да/нет/?», как reasoning.
     private string _infoPreserving = "-";
     public string InfoPreserving { get => _infoPreserving; private set => Set(ref _infoPreserving, value); }
@@ -272,7 +278,7 @@ namespace LlmScanHelper.ViewModels
       {
         _currentPath = null;
         InfoArch = InfoBlocks = InfoMaxCtx = InfoFileSize = InfoMtp = InfoTools =
-          InfoToolsFull = InfoMultimodal = InfoReasoning = "-";
+          InfoToolsFull = InfoMultimodal = InfoReasoning = InfoRope = "-";
         InfoQuantization = InfoShards = InfoShardWarning = InfoUnaccounted = "-";
         InfoToolsTooltip = "";
         // Способности: очистить tri-state строки и доказательства, вернуть вердикты в «неизвестно».
@@ -516,6 +522,7 @@ namespace LlmScanHelper.ViewModels
       InfoMtp = FormatInfoMtp(g);
       InfoMultimodal = MmprojAvailable ? "да" : "нет";
       InfoReasoning = g.HasReasoning ? "да" : "нет";
+      InfoRope = FormatInfoRope(g);
 
       ApplyReasoningInfo(g);
 
@@ -657,6 +664,24 @@ namespace LlmScanHelper.ViewModels
     private void ApplyUnaccountedInfo(GgufInfo g)
     {
       InfoUnaccounted = g.UnknownBytes > 0 ? $"не учтено {g.UnknownBytes / GiB:F2} GiB" : "";
+    }
+
+    // D5: инфо-строка «что заявлено в GGUF» для RoPE/YaRN. Формат:
+    // «RoPE: scaling=<тип|нет в GGUF (→linear)>, orig_ctx=<ctx>, freq_base=<f>».
+    // Дефолты сервера (llama.cpp): тип linear, freq_base 1e7, orig_ctx = context_length.
+    private static string FormatInfoRope(GgufInfo g)
+    {
+      var sb = new System.Text.StringBuilder();
+      sb.Append("RoPE: scaling=").Append(g.RopeScalingType ?? "нет в GGUF (→linear)").Append(", ");
+      sb.Append("orig_ctx=").Append(g.RopeOrigCtx ?? g.ContextLength).Append(", ");
+      sb.Append("freq_base=").Append(FormatRopeFreqBase(g.RopeFreqBase));
+      return sb.ToString();
+    }
+
+    // Дефолт llama.cpp — 1e7; показываем его в компактной нотации (absent или = дефолту).
+    private static string FormatRopeFreqBase(double v)
+    {
+      return v == 0 || v == 1e7 ? "1e7" : v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
     }
 
     // Строка MTP в инфо: да/нет + тип и число доп. токенов, если удалось распознать.

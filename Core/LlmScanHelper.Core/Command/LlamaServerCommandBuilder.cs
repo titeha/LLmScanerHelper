@@ -158,7 +158,7 @@ public static class LlamaServerCommandBuilder
     //   TotalPool → явный TotalContext (из UI).
     //   PerSlotLimit → -c НЕ эмитируется: сервер сам считает общий пул n_parallel × per-slot
     //     (tools/server/server.cpp:136-143); явный -c отключает авто-размерение и даёт oversize
-    //     пула в slots раз. ComputedTotalContext здесь больше не участвует.
+    //     пула в slots раз. Вычисленный общий контекст (Slots × PerSlot) здесь больше не участвует.
     //   ModelDefault → -c не эмитируется (контекст из модели).
     int? ctxSize = cc.TotalContext;
     if (cc.Mode != ContextMode.ModelDefault && ctxSize is { } totalCtx)
@@ -220,24 +220,33 @@ public static class LlamaServerCommandBuilder
       sb.Append(" --seed ").Append(p.Seed);
     }
 
-    // Спекулятивное декодирование. Два взаимно исключающих пути (приоритет у внешней головы):
-    //  1. Внешняя MTP-голова (standalone draft): --spec-type draft-simple + --spec-draft-model <файл>.
-    //     Отдельный файл-черновик, работает и без встроенной MTP. KV-типы черновика (-ctkd/-ctvd)
-    //     не эмитируем — у standalone черновика свой KV-кэш (они специфичны для draft-mtp).
-    //  2. Встроенная MTP (draft-mtp): слои самой модели, только если модель её поддерживает.
-    if (p.MtpChecked && !string.IsNullOrEmpty(p.ExternalMtpHeadPath))
+    // Спекулятивное декодирование. Внешняя MTP-голова (standalone-файл) и встроенная MTP целевой модели.
+    // (E3) --spec-type выбирается по типу внешней головы (E2 — определён по заголовку GGUF):
+    //   Mtp    → draft-mtp + --spec-draft-model <head> + KV-типы (--spec-draft-type-k/-v,
+    //            обязательны для draft-mtp: draft-контекст хранится в cache_type_k/v);
+    //   Draft  → draft-simple + --spec-draft-model <head> (обычный draft, без KV-типов);
+    //   Unknown→ ничего не эмитим (warning — правило ExternalMtpHeadTypeUnknown).
+    // Путь берётся из выбора пользователя: MtpChecked обязателен (L1). Дефолты (Unknown/пустой путь)
+    // не меняют строку (инвариант CONTEXT §5.3).
+    if (p.MtpChecked && p.ExternalMtpHeadKind != ExternalMtpHeadKind.Unknown && !string.IsNullOrWhiteSpace(p.ExternalMtpHeadPath))
     {
+      sb.Append(' ').Append(ServerFlags.SpecType).Append(' ').Append(
+        p.ExternalMtpHeadKind == ExternalMtpHeadKind.Mtp ? "draft-mtp" : ServerFlags.SpecTypeDraftSimple);
+      sb.Append(' ').Append(ServerFlags.SpecDraftModel).Append(" \"").Append((p.ExternalMtpHeadPath ?? "").Replace("\"", "\\\"")).Append('"');
+      if (p.ExternalMtpHeadKind == ExternalMtpHeadKind.Mtp)
+      {
+        sb.Append(' ').Append(ServerFlags.SpecDraftTypeK).Append(' ').Append(p.DraftK);
+        sb.Append(' ').Append(ServerFlags.SpecDraftTypeV).Append(' ').Append(p.DraftV);
+      }
       int dMax = p.DraftMax;
       int dMin = Math.Min(p.DraftMin, dMax);
       double dP = p.DraftP;
-
-      sb.Append(' ').Append(ServerFlags.SpecType).Append(' ').Append(ServerFlags.SpecTypeDraftSimple);
-      sb.Append(' ').Append(ServerFlags.SpecDraftModel).Append(" \"").Append((p.ExternalMtpHeadPath ?? "").Replace("\"", "\\\"")).Append('"');
       sb.Append(' ').Append(ServerFlags.SpecDraftNMax).Append(' ').Append(dMax);
       sb.Append(' ').Append(ServerFlags.SpecDraftNMin).Append(' ').Append(dMin);
       if (dP > 0)
         sb.Append(' ').Append(ServerFlags.SpecDraftPMin).Append(' ').Append(dP.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture));
     }
+    // Встроенная MTP целевой модели (MTP/nextn-тензоры в самой модели): draft-mtp без --spec-draft-model.
     else if (p.MtpAvailable && p.MtpChecked && g.HasMtp)
     {
       int dMax = p.DraftMax;

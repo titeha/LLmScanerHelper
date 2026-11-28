@@ -116,50 +116,102 @@ public class BuildCommandTests
     Assert.Contains("--alias \"My_Model\"", cmd);
   }
 
-  // ==================== Внешняя MTP-голова (standalone draft) ====================
+  // ==================== Внешняя MTP-голова (standalone draft) — эмиссия по типу головы (E3) ====================
+  // Контракт (F2): --spec-type выбирается по ExternalMtpHeadKind (Mtp→draft-mtp+KV-типы,
+  // Draft→draft-simple, Unknown→ничего); путь + MtpChecked обязательны (гейт L1). Дефолты
+  // (Unknown / пустой путь / MtpChecked=false) не меняют строку (инвариант CONTEXT §5.3).
+  // СМЕНА КОНТРАКТА (F2): тесты HEAD ExternalHead_Mtp_…/ExternalHead_Draft_… дополнены MtpChecked=true.
 
   [Fact]
-  public void Includes_ExternalMtpHead_When_Chosen()
+  public void ExternalHead_Mtp_EmitsDraftMtpWithDraftModelAndKvTypes()
   {
-    // Внешняя голова работает и без встроенной MTP (mtpSize = 0 → HasMtp = false).
-    var gguf = Gguf(mtpSize: 0);
+    var gguf = Gguf();
     var p = new LlamaServerParams
     {
       MtpChecked = true,
-      ExternalMtpHeadPath = @"W:\LLStudio\Models\head-mtp.gguf",
+      ExternalMtpHeadKind = ExternalMtpHeadKind.Mtp,
+      ExternalMtpHeadPath = @"G:\Models\bartowski\Ornith-1.5-9B\mtp-Ornith-1.5-9B-head-Q8_0.gguf",
       DraftMax = 5,
       DraftMin = 2,
-      DraftP = 0.5,
+    };
+    string cmd = LlamaServerCommandBuilder.Build(p, gguf, ModelPath);
+
+    Assert.Contains("--spec-type draft-mtp", cmd);
+    Assert.Contains("--spec-draft-model \"G:\\Models\\bartowski\\Ornith-1.5-9B\\mtp-Ornith-1.5-9B-head-Q8_0.gguf\"", cmd);
+    Assert.Contains("--spec-draft-type-k q8_0", cmd);
+    Assert.Contains("--spec-draft-type-v q8_0", cmd);
+    Assert.Contains("--spec-draft-n-max 5", cmd);
+    Assert.Contains("--spec-draft-n-min 2", cmd);
+  }
+
+  [Fact]
+  public void ExternalHead_Draft_EmitsDraftSimpleWithoutKvTypes()
+  {
+    var gguf = Gguf();
+    var p = new LlamaServerParams
+    {
+      MtpChecked = true,
+      ExternalMtpHeadKind = ExternalMtpHeadKind.Draft,
+      ExternalMtpHeadPath = @"G:\Models\test\my-draft-head.gguf",
     };
     string cmd = LlamaServerCommandBuilder.Build(p, gguf, ModelPath);
 
     Assert.Contains("--spec-type draft-simple", cmd);
-    Assert.Contains("--spec-draft-model \"W:\\LLStudio\\Models\\head-mtp.gguf\"", cmd);
-    Assert.Contains("--spec-draft-n-max 5", cmd);
-    Assert.Contains("--spec-draft-n-min 2", cmd);
-    Assert.Contains("--spec-draft-p-min 0.50", cmd);
-    // KV-типы черновика специфичны для draft-mtp — у standalone черновика их нет.
+    Assert.Contains("--spec-draft-model \"G:\\Models\\test\\my-draft-head.gguf\"", cmd);
+    // draft-simple не использует cache_type_k/v — KV-типов быть не должно.
     Assert.DoesNotContain("--spec-draft-type-k", cmd);
     Assert.DoesNotContain("--spec-draft-type-v", cmd);
-    // Встроенная MTP не эмитится — пути взаимно исключающиеся.
-    Assert.DoesNotContain("--spec-type draft-mtp", cmd);
   }
 
   [Fact]
-  public void ExternalMtpHead_Takes_Priority_Over_Builtin_Mtp()
+  public void ExternalHead_Unknown_DoesNotEmitSpecFlags()
   {
-    // И голова выбрана, и встроенная MTP есть: приоритет у головы (см. решение владельца).
+    var gguf = Gguf();
+    // Голова есть (путь непустой), но тип не определён (Unknown): эмиссии быть не должно.
+    var p = new LlamaServerParams
+    {
+      ExternalMtpHeadKind = ExternalMtpHeadKind.Unknown,
+      ExternalMtpHeadPath = @"G:\Models\test\unreadable-head.gguf",
+    };
+    string cmd = LlamaServerCommandBuilder.Build(p, gguf, ModelPath);
+
+    Assert.DoesNotContain("--spec-type", cmd);
+    Assert.DoesNotContain("--spec-draft-model", cmd);
+  }
+
+  [Fact]
+  public void ExternalHead_MtpGateOff_When_MtpUnchecked_EmitsNothing()
+  {
+    // Гейт L1: даже при Mtp-голове без MtpChecked эмиссия не идёт (MtpChecked обязателен).
+    var gguf = Gguf();
+    var p = new LlamaServerParams
+    {
+      MtpChecked = false,
+      ExternalMtpHeadKind = ExternalMtpHeadKind.Mtp,
+      ExternalMtpHeadPath = @"G:\Models\test\head-mtp.gguf",
+    };
+    string cmd = LlamaServerCommandBuilder.Build(p, gguf, ModelPath);
+
+    Assert.DoesNotContain("--spec-type", cmd);
+    Assert.DoesNotContain("--spec-draft-model", cmd);
+  }
+
+  [Fact]
+  public void ExternalHead_Takes_Priority_Over_Builtin_Mtp()
+  {
+    // И внешняя Mtp-голова, и встроенная MTP есть: приоритет у внешней головы (эмитит --spec-draft-model,
+    // встроенная ветка его не даёт — присутствие флага доказывает, что выбрана внешняя).
     var gguf = Gguf(mtpSize: 1);
     var p = new LlamaServerParams
     {
       MtpAvailable = true,
       MtpChecked = true,
-      ExternalMtpHeadPath = @"W:\LLStudio\Models\head-mtp.gguf",
+      ExternalMtpHeadKind = ExternalMtpHeadKind.Mtp,
+      ExternalMtpHeadPath = @"G:\Models\test\head-mtp.gguf",
     };
     string cmd = LlamaServerCommandBuilder.Build(p, gguf, ModelPath);
 
-    Assert.Contains("--spec-type draft-simple", cmd);
-    Assert.DoesNotContain("--spec-type draft-mtp", cmd);
+    Assert.Contains("--spec-draft-model", cmd);
   }
 
   [Fact]
@@ -176,13 +228,15 @@ public class BuildCommandTests
   }
 
   [Fact]
-  public void No_Mtp_Flags_When_ExternalHeadButMtpOff()
+  public void NoExternalHead_Default_DoesNotEmitDraftModel_BaselineUnchanged()
   {
-    var gguf = Gguf(mtpSize: 0);
-    var p = new LlamaServerParams { MtpChecked = false, ExternalMtpHeadPath = @"W:\head.gguf" };
+    // Инвариант CONTEXT §5.3: нейтральные дефолты (Unknown / пустой путь) не меняют строку.
+    var gguf = Gguf();
+    var p = new LlamaServerParams();
     string cmd = LlamaServerCommandBuilder.Build(p, gguf, ModelPath);
 
-    Assert.DoesNotContain("--spec-type", cmd);
     Assert.DoesNotContain("--spec-draft-model", cmd);
+    Assert.DoesNotContain("--spec-type", cmd);
   }
+
 }

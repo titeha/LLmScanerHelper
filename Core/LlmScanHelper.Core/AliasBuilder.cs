@@ -33,8 +33,8 @@ namespace LlmScanHelper.Models
 
     // Квант-теги и теги точности: Q-семейство (Q4_0, Q4_K_M, Q8_K_XL, …),
     // MXFP4, BF16, F16, F32. Разделитель перед тегом съедается, чтобы не
-    // оставалось висящих дефисов/подчёркиваний.
-    private static readonly Regex QuantTokens = new Regex(
+    // оставалось висящих дефисов/подчёркиваний. Публичный — реюзит из ModelNameNormalizer.
+    public static readonly Regex QuantTokens = new Regex(
         @"[\-_.\s]?(?:(?:Q[0-9](?:_[A-Za-z0-9]+)*|MXFP[0-9]|BF16|F16|F32))",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 

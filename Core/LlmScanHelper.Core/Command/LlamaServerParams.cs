@@ -81,11 +81,13 @@ public sealed record LlamaServerParams
   public string DraftK { get; init; } = "q8_0";
   public string DraftV { get; init; } = "q8_0";
 
-  // Внешняя MTP-голова (standalone draft, --spec-draft-model). Путь к файлу-черновику; пусто,
-  // если голова не выбрана. Отличается от встроенной MTP (draft-mtp) — это отдельный файл, а не
-  // слои модели (см. LlamaServerCommandBuilder). Решение владельца: приоритет у внешней головы,
-  // если она выбрана; иначе — встроенная (взаимоисключающие пути в builder: else-if).
-  public string? ExternalMtpHeadPath { get; init; }
+  // Внешняя MTP-голова (standalone draft, --spec-draft-model). Тип определяется сканером по
+  // заголовку GGUF головы (ModelEntry.ExternalMtpHeadKind); путь — лучший кандидат из
+  // ModelEntry.ExternalMtpHeadPaths. Отличается от встроенной MTP (draft-mtp) — это отдельный
+  // файл, а не слои модели. Дефолты (Unknown / пустой путь) НЕ меняют строку команды относительно
+  // baseline (инвариант CONTEXT §5.3). Взаимоисключающие пути с встроенной MTP в builder (else-if).
+  public ExternalMtpHeadKind ExternalMtpHeadKind { get; init; } = ExternalMtpHeadKind.Unknown;
+  public string ExternalMtpHeadPath { get; init; } = "";
 
   // Reasoning
   public string ReasoningMode { get; init; } = AppDefaults.DefaultReasoningMode;

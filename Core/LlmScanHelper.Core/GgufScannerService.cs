@@ -15,10 +15,6 @@ namespace LlmScanHelper.Models
       @"^(?<stem>.+)-(?<no>\d{5})-of-(?<count>\d{5})\.gguf$",
       RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
-    // Маркеры имени MTP-головы (standalone draft): снимаются, чтобы получить stem модели.
-    private static readonly string[] HeadPrefixes = { "mtp-", "draft-" };
-    private static readonly string[] HeadSuffixes = { "-mtp", "-draft" };
-
     public sealed class ScanResult
     {
       public List<ModelEntry> Models { get; init; } = new();
@@ -57,6 +53,9 @@ namespace LlmScanHelper.Models
         {
           readable = true;
           models.AddRange(res.Models);
+          // E4: предупреждения внутреннего Scan() (например «потерянные MTP-головы») —
+          // не фатальны, но должны дойти до UI, а не потеряться на уровне каталога.
+          warnings.AddRange(res.Warnings);
         }
       }
 
@@ -80,10 +79,18 @@ namespace LlmScanHelper.Models
       try
       {
         var models = new List<ModelEntry>();
+        // локальные (нефатальные) предупреждения: «потерянные головы» и др.;
+        // модели из прочитанного каталога всё равно возвращаются.
+        var warnings = new List<string>();
         // папка (без регистра) -> (stem -> группа mmproj)
         var mmprojByDir = new Dictionary<string, Dictionary<string, MmprojGroup>>(StringComparer.OrdinalIgnoreCase);
         // папка + "\0" + stem (без регистра) -> группа шардов (одинаковый stem в разных папках не сливается)
         var groups = new Dictionary<string, SplitGroup>(StringComparer.OrdinalIgnoreCase);
+        // папка -> найденные в ней головы (draft): путь-представитель + имя файла для ранжирования.
+        // E4 (§13.3): привязка по папке, а не по имени — голова идёт ко всем Main той же папки.
+        var headsByDir = new Dictionary<string, List<HeadRef>>(StringComparer.OrdinalIgnoreCase);
+        // папка -> имена файлов голов — для предупреждения «потерянные головы».
+        var headFilesByDir = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var path in Directory.EnumerateFiles(root, "*.gguf", SearchOption.AllDirectories))
         {
@@ -104,20 +111,33 @@ namespace LlmScanHelper.Models
             grp.Shards[no] = path;
             grp.Counts[no] = count;
           }
+          else if (IsDraftName(Path.GetFileNameWithoutExtension(name)))
+          {
+            AddHead(headsByDir, headFilesByDir, dir, name, path);
+          }
           else
           {
             models.Add(MakeSingle(path, name));
           }
         }
 
+        // Шардовые наборы: draft-набор — одна голова (запись со split), обычный — модель.
         foreach (var grp in groups.Values)
-          models.Add(grp.ToEntry());
+        {
+          if (IsDraftName(grp.Stem))
+            AddHead(headsByDir, headFilesByDir, Path.GetDirectoryName(grp.Shards.Values.First()) ?? "", grp.Stem, grp.Shards.Values.First());
+          else
+            models.Add(grp.ToEntry());
+        }
 
         models.Sort((x, y) =>
         {
           int c = string.Compare(x.DisplayName, y.DisplayName, StringComparison.OrdinalIgnoreCase);
           return c != 0 ? c : string.Compare(x.FullPath, y.FullPath, StringComparison.OrdinalIgnoreCase);
         });
+
+        // E4: привязка внешних MTP-голов к моделям по папке + «потерянные головы».
+        AttachMtpHeads(models, headsByDir, headFilesByDir, warnings);
 
         // Локальные mmproj из той же папки: в LocalMmproj — по одному представителю на набор,
         // полный список шардов — в MmprojShardPaths.
@@ -131,10 +151,9 @@ namespace LlmScanHelper.Models
           foreach (var g in ordered) m.MmprojShardPaths.AddRange(g.OrderedPaths);
         }
 
-        // Внешние MTP-головы из той же папки: прикрепить к родительской модели (Main), как mmproj.
-        AttachMtpHeads(models);
-
-        return new ScanResult { Models = models };
+        // Внешние MTP-головы привязаны к родительской модели по папке выше (AttachMtpHeads с
+        // warnings); «потерянные головы» тоже собраны в warnings. Warnings передаются дальше.
+        return new ScanResult { Models = models, Warnings = warnings };
       }
       catch (Exception ex)
       {
@@ -147,9 +166,6 @@ namespace LlmScanHelper.Models
       string fileName = Path.GetFileNameWithoutExtension(name);
       string publisher = DetectPublisher(path);
       string display = string.IsNullOrEmpty(publisher) ? fileName : $"{fileName} [{publisher}]";
-      // Q3 (S6): draft-файлы помечаем подписью, чтобы пользователь не путал их с основной моделью.
-      bool isDraft = IsDraftName(fileName);
-      if (isDraft) display += " [draft]";
 
       return new ModelEntry
       {
@@ -162,8 +178,128 @@ namespace LlmScanHelper.Models
         ShardCount = 1,
         MissingShards = Array.Empty<int>(),
         TotalSizeBytes = FileSizeOrZero(path),
-        Kind = isDraft ? ModelKind.Draft : ModelKind.Main
+        Kind = ModelKind.Main
       };
+    }
+
+    /// <summary>Путь-представитель и имя файла одной привязанной головы (§13.3).</summary>
+    private sealed class HeadRef
+    {
+      public required string Name { get; init; }
+      public required string Path { get; init; }
+    }
+
+    private static void AddHead(Dictionary<string, List<HeadRef>> headsByDir,
+      Dictionary<string, List<string>> headFilesByDir, string dir, string name, string path)
+    {
+      string fileName = Path.GetFileNameWithoutExtension(name);
+      if (!headsByDir.TryGetValue(dir, out var heads))
+        headsByDir[dir] = heads = new List<HeadRef>();
+      heads.Add(new HeadRef { Name = fileName, Path = path });
+
+      if (!headFilesByDir.TryGetValue(dir, out var files))
+        headFilesByDir[dir] = files = new List<string>();
+      files.Add(name);
+    }
+
+    /// <summary>
+    /// E4 (§13.3): привязывает головы к моделям по папке. В папке с хотя бы одной Main-записью
+    /// каждая голова попадает во все модели той же папки (ранжирование — «похожая» первой через
+    /// E1); в папке без моделей головы нигде не показываются и о предупреждаются как «потерянные».
+    /// Привязанные головы НЕ попадают в Models — они лежат в ExternalMtpHeadPaths модели.
+    /// </summary>
+    private static void AttachMtpHeads(List<ModelEntry> models,
+      Dictionary<string, List<HeadRef>> headsByDir,
+      Dictionary<string, List<string>> headFilesByDir,
+      List<string> warnings)
+    {
+      foreach (var dir in headsByDir.Keys)
+      {
+        var heads = headsByDir[dir];
+        if (heads.Count == 0) continue;
+
+        var mains = models.Where(m => (Path.GetDirectoryName(m.FullPath) ?? "") == dir).ToList();
+        if (mains.Count == 0)
+        {
+          var files = string.Join(", ", headFilesByDir.TryGetValue(dir, out var f) ? f : new List<string>());
+          warnings.Add($"потерянные MTP-головы (в папке нет ни одной модели): {files}");
+          continue;
+        }
+
+        // E2: тип голов по заголовку GGUF — один на папку (heads общие для всех моделей папки).
+        // Кэшируем в ModelEntry здесь (в скане), а не в LoadModelAsync.
+        var kinds = new List<ExternalMtpHeadKind>(heads.Count);
+        foreach (var h in heads)
+          kinds.Add(ClassifyHeadKind(h.Path));
+        var dirKind = AggregateHeadKind(kinds, headFilesByDir, dir, warnings);
+
+        foreach (var main in mains)
+        {
+          string modelStem = string.IsNullOrEmpty(main.FileName)
+            ? Path.GetFileNameWithoutExtension(main.FullPath)
+            : main.FileName;
+          var ordered = RankHeadsForModel(modelStem, heads);
+          main.ExternalMtpHeadPaths.AddRange(ordered.Select(h => h.Path));
+          main.ExternalMtpHeadKind = dirKind;
+        }
+      }
+    }
+
+    /// <summary>
+    /// E2: тип одной головы по её GGUF-заголовку (header-only, веса не читаются). Есть
+    /// <c>blk.&lt;block_count-1&gt;.nextn.eh_proj.weight</c> → <see cref="ExternalMtpHeadKind.Mtp"/>
+    /// (draft-mtp); иначе <see cref="ExternalMtpHeadKind.Draft"/>. Исключение при чтении, неполный
+    /// набор (<see cref="GgufInfo.MissingShardPaths"/>) или note о порче (<see cref="GgufInfo.IntegrityNote"/>)
+    /// → <see cref="ExternalMtpHeadKind.Unknown"/> (скан не падает).
+    /// </summary>
+    private static ExternalMtpHeadKind ClassifyHeadKind(string headPath)
+    {
+      GgufInfo g;
+      try
+      {
+        g = GgufInfo.Read(headPath);
+      }
+      catch
+      {
+        return ExternalMtpHeadKind.Unknown; // пустой/битый/нечитаемый файл головы
+      }
+
+      // Неполный или нечистый набор не даёт права утверждать Draft — только Mtp подтверждён точно.
+      if (g.MissingShardPaths.Count > 0 || (g.IntegrityNote ?? "").Length > 0)
+        return ExternalMtpHeadKind.Unknown;
+
+      return g.HasNextnEhProj ? ExternalMtpHeadKind.Mtp : ExternalMtpHeadKind.Draft;
+    }
+
+    /// <summary>
+    /// E2: сводит типы голов папки в один (контракт E3 — одно значение на ModelEntry). Все Mtp → Mtp;
+    /// все Draft → Draft; смесь типов или ни одна не прочиталась → Unknown + warning.
+    /// </summary>
+    private static ExternalMtpHeadKind AggregateHeadKind(IReadOnlyList<ExternalMtpHeadKind> kinds,
+      Dictionary<string, List<string>> headFilesByDir, string dir, List<string> warnings)
+    {
+      // Все головы Mtp → Mtp; все Draft → Draft; иначе (смесь / есть нечитаемые) → Unknown.
+      if (kinds.Count > 0 && !kinds.Any(k => k != ExternalMtpHeadKind.Mtp))
+        return ExternalMtpHeadKind.Mtp;
+      if (kinds.Count > 0 && !kinds.Any(k => k != ExternalMtpHeadKind.Draft))
+        return ExternalMtpHeadKind.Draft;
+
+      // Смесь типов или неразличимые головы: предупреждаем, тип не определяем.
+      var files = string.Join(", ", headFilesByDir.TryGetValue(dir, out var f) ? f : new List<string>());
+      warnings.Add($"тип внешних MTP-голов не определён (нечитаемые/смешанные): {files}");
+      return ExternalMtpHeadKind.Unknown;
+    }
+
+    /// <summary>
+    /// Ранжирует головы папки под модель: «похожая» (после нормализации E1) — первой, затем
+    /// остальные по убыванию общего префикса. Реюз RankCandidates: голова как кандидат, имя
+    /// модели — эталон. Порядок голов при равенстве — как в каталоге (стабильно).
+    /// </summary>
+    private static IReadOnlyList<HeadRef> RankHeadsForModel(string modelStem, IEnumerable<HeadRef> heads)
+    {
+      var orderedNames = ModelNameNormalizer.RankCandidates(modelStem, heads.Select(h => h.Name));
+      var byName = heads.ToDictionary(h => h.Name, h => h, StringComparer.OrdinalIgnoreCase);
+      return orderedNames.Where(n => byName.TryGetValue(n, out _)).Select(n => byName[n]).ToArray();
     }
 
     private static void AddMmproj(Dictionary<string, Dictionary<string, MmprojGroup>> byDir,
@@ -209,84 +345,6 @@ namespace LlmScanHelper.Models
     }
 
     /// <summary>
-    /// Прикрепляет внешние MTP-головы к родительским моделям: голова — draft-запись в той же папке,
-    /// stem которой (после <see cref="ResolveMtpHeadStem"/) совпадает с <c>FileName</c> модели. Как и
-    /// mmproj — связь «модель → головы» не создаёт отдельной записи в каталоге. Головы в результате
-    /// упорядочены по имени — так VM предлагает их юзеру в порядке появления.
-    /// </summary>
-    private static void AttachMtpHeads(List<ModelEntry> models)
-    {
-      // Draft-записи (головы) по папкам.
-      var headsByDir = new Dictionary<string, List<ModelEntry>>(StringComparer.OrdinalIgnoreCase);
-      foreach (var m in models)
-      {
-        if (m.Kind != ModelKind.Draft) continue;
-        var dir = Path.GetDirectoryName(m.FullPath) ?? "";
-        if (!headsByDir.TryGetValue(dir, out var list))
-          headsByDir[dir] = list = new List<ModelEntry>();
-        list.Add(m);
-      }
-
-      // Прикрепляем головы к родительским моделям (Main, та же папка).
-      foreach (var m in models)
-      {
-        if (m.Kind != ModelKind.Main) continue;
-        var dir = Path.GetDirectoryName(m.FullPath) ?? "";
-        if (!headsByDir.TryGetValue(dir, out var heads)) continue;
-
-        foreach (var head in heads)
-        {
-          if (HeadMatchesParent(ResolveMtpHeadStem(head.FileName), m.FileName))
-            m.ExternalMtpHeadPaths.Add(head.FullPath);
-        }
-
-        if (m.ExternalMtpHeadPaths.Count > 0)
-          m.ExternalMtpHeadPaths.Sort(StringComparer.OrdinalIgnoreCase);
-      }
-    }
-
-    /// <summary>
-    /// Расшивает имя MTP-головы в stem модели: снимает маркер <c>mtp-</c>/<c>draft-</c> в начале или
-    /// <c>-mtp</c>/<c>-draft</c> в конце. Срединные формы (<c>…-mtp…</c>) не трогает — чтобы не связывать
-    /// голову с чужой моделью. Пустой результат не оставляет (возвращает исходное имя).
-    /// </summary>
-    private static string ResolveMtpHeadStem(string headStem)
-    {
-      foreach (var prefix in HeadPrefixes)
-      {
-        if (headStem.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-        {
-          string rest = headStem.Substring(prefix.Length);
-          return rest.Length > 0 ? rest : headStem;
-        }
-      }
-
-      foreach (var suffix in HeadSuffixes)
-      {
-        if (headStem.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
-        {
-          string rest = headStem.Substring(0, headStem.Length - suffix.Length);
-          return rest.Length > 0 ? rest : headStem;
-        }
-      }
-
-      return headStem;
-    }
-
-    /// <summary>
-    /// Совпадает ли голова с моделью: stem головы — префикз <c>FileName</c> модели на границе
-    /// разделителя (<c>-</c>/<c>.</c>) или вровень. Терпит суфкс квантизации у модели
-    /// (<c>Model-Q4_K_M</c> ↔ голова <c>Model-mtp</c>), но не сливает соседние модели
-    /// (<c>ModelX</c> префикзом <c>Model</c> не станет).
-    /// </summary>
-    private static bool HeadMatchesParent(string headStem, string parentFileName)
-    {
-      if (!parentFileName.StartsWith(headStem, StringComparison.OrdinalIgnoreCase)) return false;
-      if (parentFileName.Length == headStem.Length) return true;
-      char after = parentFileName[headStem.Length];
-      return after == '-' || after == '.';
-    }
-
     private static long FileSizeOrZero(string path)
     {
       try { return new FileInfo(path).Length; } catch { return 0; }
@@ -341,9 +399,6 @@ namespace LlmScanHelper.Models
         string fullPath = Shards.TryGetValue(1, out var p1) ? p1 : Shards[firstNo];
         string publisher = DetectPublisher(fullPath);
         string display = string.IsNullOrEmpty(publisher) ? Stem : $"{Stem} [{publisher}]";
-        // Q3 (S6): draft-набор тоже помечаем подписью, чтобы пользователь не путал его с основной моделью.
-        bool isDraft = IsDraftName(Stem);
-        if (isDraft) display += " [draft]";
 
         return new ModelEntry
         {
@@ -356,7 +411,7 @@ namespace LlmScanHelper.Models
           ShardCount = declaredCount,
           MissingShards = missing,
           TotalSizeBytes = total,
-          Kind = isDraft ? ModelKind.Draft : ModelKind.Main
+          Kind = ModelKind.Main
         };
       }
     }
