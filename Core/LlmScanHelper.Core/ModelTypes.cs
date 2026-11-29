@@ -1,10 +1,12 @@
 namespace LlmScanHelper.Models
 {
-  /// <summary>Роль GGUF-файла: основная модель или draft-модель (для `--model-draft`).</summary>
+  /// <summary>Роль GGUF-файла в каталоге моделей: основная модель. Standalone draft-файлы
+  /// (E4) в каталог `Models` не попадают — внешние MTP-головы живут в
+  /// <see cref="ModelEntry.ExternalMtpHeadPaths" />, поэтому значения ModelKind, отличного от
+  /// <see cref="Main" />, в приложении не возникает.</summary>
   public enum ModelKind
   {
-    Main = 0,
-    Draft = 1
+    Main = 0
   }
 
   /// <summary>

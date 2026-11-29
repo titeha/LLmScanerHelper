@@ -310,17 +310,6 @@ public static class CommandValidation
         "Внешняя MTP-голова прикреплена, но её тип (draft-mtp/draft-simple) не определён по заголовку GGUF: --spec-type и --spec-draft-model не сгенерируются — голова не будет использована. Для MTP-голов (есть blk.<last>.nextn.eh_proj.weight) используется draft-mtp (+ --spec-draft-type-k/-v), для остальных — draft-simple. Проверьте файл головы.", "--spec-type"));
   }
 
-  /// <summary>ExternalMtpHeadWithoutMtp (E3): внешняя MTP-голова прикреплена (путь задан), но её
-  /// тип не определён по заголовку GGUF (Unknown) — builder не эмитит --spec-type/--spec-draft-model,
-  /// голова не будет использована. Для MTP-голов (есть blk.&lt;last&gt;.nextn.eh_proj.weight)
-  /// используется draft-mtp (+ --spec-draft-type-k/-v), для остальных — draft-simple.</summary>
-  private static void RuleExternalMtpHeadWithoutMtp(LlamaServerParams p, GgufInfo? g, ContextConfig ctx, List<ValidationMessage> out_)
-  {
-    if (p.ExternalMtpHeadKind == ExternalMtpHeadKind.Unknown && !string.IsNullOrWhiteSpace(p.ExternalMtpHeadPath))
-      out_.Add(new(ValidationSeverity.Warning, ExternalMtpHeadWithoutMtp,
-        "Внешняя MTP-голова прикреплена, но её тип (draft-mtp/draft-simple) не определён по заголовку GGUF: --spec-type и --spec-draft-model не сгенерируются — голова не будет использована. Для MTP-голов (есть blk.<last>.nextn.eh_proj.weight) используется draft-mtp (+ --spec-draft-type-k/-v), для остальных — draft-simple. Проверьте файл головы.", "--spec-type"));
-  }
-
   /// <summary>MANUAL-раскладка: ManualSplitWithoutDevices (нет устройств) / InvalidTensorSplit
   /// (ненулевых пропорций больше, чем выбранных устройств). arg.cpp:2845-2865 (пропорции на устройство).</summary>
   private static void RuleManualSplit(LlamaServerParams p, GgufInfo? g, ContextConfig ctx, List<ValidationMessage> out_)

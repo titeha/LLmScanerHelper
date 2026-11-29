@@ -140,11 +140,9 @@ namespace LlmScanHelper.ViewModels
       }
     }
 
-    // Подсказка для комбокса моделей: маркер [draft] означает файл для --model-draft (Q3, S6).
-    public string ModelComboTooltip =>
-      _selectedModel != null && _selectedModel.Kind == ModelKind.Draft
-        ? ToolTips.ModelCombo + "\n\n" + ToolTips.DraftMarker
-        : ToolTips.ModelCombo;
+    // Подсказка для комбокса моделей (общая для всех моделей; отдельного draft-маркера нет —
+    // standalone draft-файлы с E4 живут во внешних MTP-головах, а не в каталоге моделей).
+    public string ModelComboTooltip => ToolTips.ModelCombo;
 
     private string _statusText = "Модель не загружена";
     public string StatusText
