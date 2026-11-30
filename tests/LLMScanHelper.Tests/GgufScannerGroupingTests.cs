@@ -134,8 +134,8 @@ public class GgufScannerGroupingTests
         Assert.Single(res.Models);
         var m = res.Models[0];
         Assert.Equal("SomeModel-Q8_0", m.FileName);
-        Assert.Single(m.ExternalMtpHeadPaths);
-        Assert.Equal(Path.Combine(tmp.Dir, "mtp-Ornith-head-Q8_0.gguf"), m.ExternalMtpHeadPaths[0]);
+        Assert.Single(m.ExternalMtpHeads);
+        Assert.Equal(Path.Combine(tmp.Dir, "mtp-Ornith-head-Q8_0.gguf"), m.ExternalMtpHeads[0].Path);
     }
 
     [Fact]
@@ -149,10 +149,10 @@ public class GgufScannerGroupingTests
         var res = GgufScannerService.Scan(tmp.Dir);
 
         var m = Assert.Single(res.Models);
-        Assert.Equal(2, m.ExternalMtpHeadPaths.Count);
+        Assert.Equal(2, m.ExternalMtpHeads.Count);
         // «похожая» (mtp-Alpha-…) первее, чем несвязанная (mtp-Beta-…).
-        Assert.Equal("mtp-Alpha-shared-Q8_0.gguf", Path.GetFileName(m.ExternalMtpHeadPaths[0]));
-        Assert.Equal("mtp-Beta-head-Q8_0.gguf", Path.GetFileName(m.ExternalMtpHeadPaths[1]));
+        Assert.Equal("mtp-Alpha-shared-Q8_0.gguf", Path.GetFileName(m.ExternalMtpHeads[0].Path));
+        Assert.Equal("mtp-Beta-head-Q8_0.gguf", Path.GetFileName(m.ExternalMtpHeads[1].Path));
     }
 
     [Fact]
@@ -167,7 +167,7 @@ public class GgufScannerGroupingTests
         var res = GgufScannerService.Scan(tmp.Dir);
 
         Assert.Equal(2, res.Models.Count);
-        Assert.All(res.Models, m => Assert.Equal(2, m.ExternalMtpHeadPaths.Count));
+        Assert.All(res.Models, m => Assert.Equal(2, m.ExternalMtpHeads.Count));
         // голов в каталоге моделей нет вообще.
         Assert.DoesNotContain(res.Models, m => IsExternalHead(m.FileName));
     }
@@ -184,9 +184,9 @@ public class GgufScannerGroupingTests
 
         var m = Assert.Single(res.Models);
         Assert.Equal("Model-Q8_0", m.FileName);
-        Assert.Single(m.ExternalMtpHeadPaths);
+        Assert.Single(m.ExternalMtpHeads);
         // представитель — шард 00001.
-        Assert.Equal(Path.Combine(tmp.Dir, "mtp-Model-00001-of-00002.gguf"), m.ExternalMtpHeadPaths[0]);
+        Assert.Equal(Path.Combine(tmp.Dir, "mtp-Model-00001-of-00002.gguf"), m.ExternalMtpHeads[0].Path);
     }
 
     [Fact]
@@ -215,7 +215,7 @@ public class GgufScannerGroupingTests
         var res = GgufScannerService.Scan(tmp.Dir);
 
         var m = Assert.Single(res.Models);
-        Assert.Empty(m.ExternalMtpHeadPaths);
+        Assert.Empty(m.ExternalMtpHeads);
         // голова из подпапки — потерянная (в подпапке нет модели).
         var w = Assert.Single(res.Warnings);
         Assert.Contains("потерянные MTP-головы", w);

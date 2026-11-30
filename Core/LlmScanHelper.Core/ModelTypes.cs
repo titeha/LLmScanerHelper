@@ -2,7 +2,7 @@ namespace LlmScanHelper.Models
 {
   /// <summary>Роль GGUF-файла в каталоге моделей: основная модель. Standalone draft-файлы
   /// (E4) в каталог `Models` не попадают — внешние MTP-головы живут в
-  /// <see cref="ModelEntry.ExternalMtpHeadPaths" />, поэтому значения ModelKind, отличного от
+  /// <see cref="ModelEntry.ExternalMtpHeads" />, поэтому значения ModelKind, отличного от
   /// <see cref="Main" />, в приложении не возникает.</summary>
   public enum ModelKind
   {
@@ -10,17 +10,30 @@ namespace LlmScanHelper.Models
   }
 
   /// <summary>
-  /// E2: тип внешних MTP-голов модели, определённый по их GGUF-заголовку (заполняется при скане в
+  /// E2: тип внешней MTP-головы, определённый по её GGUF-заголовку (заполняется при скане в
   /// <c>GgufScannerService.AttachMtpHeads</c>, кэшируется здесь — не в LoadModelAsync). Соответствует
   /// выбору --spec-type в E3: <see cref="Mtp"/> → <c>draft-mtp</c> (есть blk.&lt;last&gt;.nextn.eh_proj.weight),
   /// <see cref="Draft"/> → <c>draft-simple</c>, <see cref="Unknown"/> → не эмитить + warning
-  /// (голова не прочиталась / нечитаема / набор смешанного типа).
+  /// (голова не прочиталась / нечитаема). F3: тип — НА КАЖДУЮ голову (m-3: смесь голов в папке
+  /// больше не глушит эмиссию).
   /// </summary>
   public enum ExternalMtpHeadKind
   {
     Unknown = 0,
     Mtp = 1,
     Draft = 2
+  }
+
+  /// <summary>
+  /// F3: одна внешняя MTP-голова (standalone draft-файл) с её типом, определённым по заголовку GGUF.
+  /// Тип хранится НА ГОЛОВУ, а не на папку (m-3): в папке могут лежать головы разного типа, и каждая
+  /// эмитит свой <c>--spec-type</c> независимо. <see cref="Path"/> — абсолютный путь к файлу (ключ
+  /// выбора пользователя и персистентности); <see cref="Kind"/> — тип спекуляции для этой головы.
+  /// </summary>
+  public sealed record ExternalMtpHead
+  {
+    public required string Path { get; init; }
+    public ExternalMtpHeadKind Kind { get; init; } = ExternalMtpHeadKind.Unknown;
   }
 
   /// <summary>
@@ -35,16 +48,11 @@ namespace LlmScanHelper.Models
     public string DisplayName { get; init; } = "";
     public List<string> LocalMmproj { get; init; } = new(); // пути-представители mmproj рядом с моделью
 
-    // E4: пути внешних MTP-голов, привязанных к этой модели по папке (см. GgufScannerService).
-    // Пустой список, если голов в папке нет. Работает как LocalMmproj: список мутабельный,
-    // заполняется сканером через AddRange.
-    public List<string> ExternalMtpHeadPaths { get; init; } = new();
-
-    // E2: тип внешних MTP-голов (определяется при скане по заголовку GGUF, см. ExternalMtpHeadKind).
-    // Unknown, если голов нет или тип не удалось определить (E3 не эмитит --spec-type).
-    // internal set: заполняется сканером (та же сборка) после сборки списка моделей, когда
-    // головы уже прикреплены и прочитаны; извне — только чтение.
-    public ExternalMtpHeadKind ExternalMtpHeadKind { get; internal set; } = ExternalMtpHeadKind.Unknown;
+    // E4/F3: внешние MTP-головы, привязанные к этой модели по папке (см. GgufScannerService).
+    // Пустой список, если голов в папке нет. Каждая голова несёт свой тип (m-3): ExternalMtpHead
+    // = { Path, Kind }. Упорядочены ранжировщиком E1 («похожая» первой). Работает как LocalMmproj:
+    // список мутабельный, заполняется сканером через AddRange.
+    public List<ExternalMtpHead> ExternalMtpHeads { get; init; } = new();
 
     // S3: группировка шардов (работает только по именам и размерам, содержимое не читается)
     public bool IsSplit { get; init; }

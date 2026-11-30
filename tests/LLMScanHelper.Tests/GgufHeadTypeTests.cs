@@ -111,10 +111,9 @@ public class GgufHeadTypeTests
 
         Assert.Null(res.Error);
         var m = Assert.Single(res.Models);
-        Assert.Equal(ExternalMtpHeadKind.Mtp, m.ExternalMtpHeadKind);
-        Assert.Single(m.ExternalMtpHeadPaths);
-        // Mtp определён — warning о неразличимом типе не пишется.
-        Assert.DoesNotContain(res.Warnings, w => w.StartsWith("тип внешних MTP-голов не определён"));
+        Assert.Equal(ExternalMtpHeadKind.Mtp, Assert.Single(m.ExternalMtpHeads).Kind);
+        // Mtp определён — warning о нечитаемом типе не пишется.
+        Assert.DoesNotContain(res.Warnings, w => w.StartsWith("нечитаемый тип"));
     }
 
     [Fact]
@@ -130,8 +129,7 @@ public class GgufHeadTypeTests
         var res = GgufScannerService.Scan(tmp.Dir);
 
         var m = Assert.Single(res.Models);
-        Assert.Equal(ExternalMtpHeadKind.Draft, m.ExternalMtpHeadKind);
-        Assert.Single(m.ExternalMtpHeadPaths);
+        Assert.Equal(ExternalMtpHeadKind.Draft, Assert.Single(m.ExternalMtpHeads).Kind);
     }
 
     [Fact]
@@ -147,15 +145,16 @@ public class GgufHeadTypeTests
         Assert.Null(res.Error);
         // Скан не упал и модель на месте.
         var m = Assert.Single(res.Models);
-        Assert.Equal(ExternalMtpHeadKind.Unknown, m.ExternalMtpHeadKind);
-        Assert.Single(m.ExternalMtpHeadPaths);
-        // Unknown → warning о неразличимом типе.
-        var w = Assert.Single(res.Warnings, x => x.StartsWith("тип внешних MTP-голов не определён"));
+        Assert.Equal(ExternalMtpHeadKind.Unknown, Assert.Single(m.ExternalMtpHeads).Kind);
+        // Unknown → warning о нечитаемом типе этой головы.
+        var w = Assert.Single(res.Warnings, x => x.StartsWith("нечитаемый тип"));
         Assert.Contains("mtp-MyModel-head-Q8_0.gguf", w);
     }
 
+    // F3 (m-3): тип — на каждую голову. Смесь Mtp+Draft в папке больше НЕ даёт Unknown на всех:
+    // у каждой головы свой тип, эмиссия спекуляции не глушится.
     [Fact]
-    public void Скан_смесь_Mtp_и_Draft_голов_даёт_Unknown_и_warning()
+    public void Смесь_Mtp_и_Draft_голов_у_каждой_свой_тип()
     {
         using var tmp = new TempDir();
         WriteModel(tmp.Dir, "MyModel-Q8_0.gguf");
@@ -169,8 +168,12 @@ public class GgufHeadTypeTests
         var res = GgufScannerService.Scan(tmp.Dir);
 
         var m = Assert.Single(res.Models);
-        Assert.Equal(ExternalMtpHeadKind.Unknown, m.ExternalMtpHeadKind);
-        Assert.Equal(2, m.ExternalMtpHeadPaths.Count);
-        Assert.Contains(res.Warnings, w => w.StartsWith("тип внешних MTP-голов не определён"));
+        Assert.Equal(2, m.ExternalMtpHeads.Count);
+        // У каждой головы свой тип; ни одной Unknown (обе прочитались).
+        Assert.Contains(m.ExternalMtpHeads, h => h.Kind == ExternalMtpHeadKind.Mtp);
+        Assert.Contains(m.ExternalMtpHeads, h => h.Kind == ExternalMtpHeadKind.Draft);
+        Assert.DoesNotContain(m.ExternalMtpHeads, h => h.Kind == ExternalMtpHeadKind.Unknown);
+        // Смесь типов больше не порождает warning «не определён» (он был у AggregateHeadKind).
+        Assert.DoesNotContain(res.Warnings, w => w.StartsWith("нечитаемый тип"));
     }
 }

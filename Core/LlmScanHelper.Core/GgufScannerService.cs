@@ -206,7 +206,7 @@ namespace LlmScanHelper.Models
     /// E4 (§13.3): привязывает головы к моделям по папке. В папке с хотя бы одной Main-записью
     /// каждая голова попадает во все модели той же папки (ранжирование — «похожая» первой через
     /// E1); в папке без моделей головы нигде не показываются и о предупреждаются как «потерянные».
-    /// Привязанные головы НЕ попадают в Models — они лежат в ExternalMtpHeadPaths модели.
+    /// Привязанные головы НЕ попадают в Models — они лежат в ExternalMtpHeads модели (F3: с типом).
     /// </summary>
     private static void AttachMtpHeads(List<ModelEntry> models,
       Dictionary<string, List<HeadRef>> headsByDir,
@@ -226,21 +226,27 @@ namespace LlmScanHelper.Models
           continue;
         }
 
-        // E2: тип голов по заголовку GGUF — один на папку (heads общие для всех моделей папки).
-        // Кэшируем в ModelEntry здесь (в скане), а не в LoadModelAsync.
-        var kinds = new List<ExternalMtpHeadKind>(heads.Count);
+        // F3/E2: тип — НА КАЖДУЮ голову (m-3): классифицируем по заголовку GGUF и храним в
+        // ExternalMtpHead {Path,Kind}. Смесь типов в папке больше не глушит эмиссию — у каждой
+        // головы свой тип; нечитаемая голова получает Unknown и о ней пишется warning.
+        var headKinds = new Dictionary<string, ExternalMtpHeadKind>(StringComparer.OrdinalIgnoreCase);
         foreach (var h in heads)
-          kinds.Add(ClassifyHeadKind(h.Path));
-        var dirKind = AggregateHeadKind(kinds, headFilesByDir, dir, warnings);
+        {
+          var kind = ClassifyHeadKind(h.Path);
+          headKinds[h.Name] = kind;
+          if (kind == ExternalMtpHeadKind.Unknown)
+            warnings.Add($"нечитаемый тип внешней MTP-головы (заголовок GGUF не прочитался): {Path.GetFileName(h.Path)}");
+        }
 
         foreach (var main in mains)
         {
           string modelStem = string.IsNullOrEmpty(main.FileName)
             ? Path.GetFileNameWithoutExtension(main.FullPath)
             : main.FileName;
+          // Ранжирование имён («похожая» первой, E1), затем маппинг имени → ExternalMtpHead.
           var ordered = RankHeadsForModel(modelStem, heads);
-          main.ExternalMtpHeadPaths.AddRange(ordered.Select(h => h.Path));
-          main.ExternalMtpHeadKind = dirKind;
+          foreach (var h in ordered)
+            main.ExternalMtpHeads.Add(new ExternalMtpHead { Path = h.Path, Kind = headKinds[h.Name] });
         }
       }
     }
@@ -269,25 +275,6 @@ namespace LlmScanHelper.Models
         return ExternalMtpHeadKind.Unknown;
 
       return g.HasNextnEhProj ? ExternalMtpHeadKind.Mtp : ExternalMtpHeadKind.Draft;
-    }
-
-    /// <summary>
-    /// E2: сводит типы голов папки в один (контракт E3 — одно значение на ModelEntry). Все Mtp → Mtp;
-    /// все Draft → Draft; смесь типов или ни одна не прочиталась → Unknown + warning.
-    /// </summary>
-    private static ExternalMtpHeadKind AggregateHeadKind(IReadOnlyList<ExternalMtpHeadKind> kinds,
-      Dictionary<string, List<string>> headFilesByDir, string dir, List<string> warnings)
-    {
-      // Все головы Mtp → Mtp; все Draft → Draft; иначе (смесь / есть нечитаемые) → Unknown.
-      if (kinds.Count > 0 && !kinds.Any(k => k != ExternalMtpHeadKind.Mtp))
-        return ExternalMtpHeadKind.Mtp;
-      if (kinds.Count > 0 && !kinds.Any(k => k != ExternalMtpHeadKind.Draft))
-        return ExternalMtpHeadKind.Draft;
-
-      // Смесь типов или неразличимые головы: предупреждаем, тип не определяем.
-      var files = string.Join(", ", headFilesByDir.TryGetValue(dir, out var f) ? f : new List<string>());
-      warnings.Add($"тип внешних MTP-голов не определён (нечитаемые/смешанные): {files}");
-      return ExternalMtpHeadKind.Unknown;
     }
 
     /// <summary>

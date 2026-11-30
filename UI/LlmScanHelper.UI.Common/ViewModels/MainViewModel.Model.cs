@@ -376,8 +376,8 @@ namespace LlmScanHelper.ViewModels
         MtpChecked = MtpAvailable && ms.MtpChecked;
 
         // Внешние MTP-головы, привязанные к этой модели (шаг 1). Список кандидатов для выбора в UI.
-        _externalMtpHeadCandidates = m.ExternalMtpHeadPaths.Count > 0
-          ? new List<string>(m.ExternalMtpHeadPaths)
+        _externalMtpHeadCandidates = m.ExternalMtpHeads.Count > 0
+          ? m.ExternalMtpHeads.Select(h => h.Path).ToList()
           : Array.Empty<string>();
         OnPropertyChanged(nameof(HasExternalMtpHead));
         OnPropertyChanged(nameof(IsMtpSectionVisible));
