@@ -588,6 +588,33 @@ public class CommandValidationTests
     Assert.False(Has(Validate(p, Gguf()), CommandValidation.ExternalMtpHeadTypeUnknown));
   }
 
+  // ==================== 10c. F3: два warning'а — разные id, условие ведёт выбранная голова ==========
+
+  [Fact]
+  public void ExternalMtp_TwoWarnings_DistinctIds_HeadDriven()
+  {
+    // Mtp-голова + MtpChecked вкл → ни одного из двух warning'ов (готово к эмиссии).
+    var ok = new LlamaServerParams { MtpChecked = true,
+      SelectedExternalMtpHead = new ExternalMtpHead { Path = "/m/h.gguf", Kind = ExternalMtpHeadKind.Mtp } };
+    Assert.False(Has(Validate(ok, Gguf()), CommandValidation.ExternalMtpHeadWithoutMtp));
+    Assert.False(Has(Validate(ok, Gguf()), CommandValidation.ExternalMtpHeadTypeUnknown));
+
+    // Mtp-голова + MtpChecked выкл → только ExternalMtpHeadWithoutMtp (не TypeUnknown).
+    var mtpOff = new LlamaServerParams { MtpChecked = false,
+      SelectedExternalMtpHead = new ExternalMtpHead { Path = "/m/h.gguf", Kind = ExternalMtpHeadKind.Mtp } };
+    Assert.True(Has(Validate(mtpOff, Gguf()), CommandValidation.ExternalMtpHeadWithoutMtp));
+    Assert.False(Has(Validate(mtpOff, Gguf()), CommandValidation.ExternalMtpHeadTypeUnknown));
+
+    // Unknown-голова + MtpChecked вкл → только ExternalMtpHeadTypeUnknown (не WithoutMtp).
+    var unknownOn = new LlamaServerParams { MtpChecked = true,
+      SelectedExternalMtpHead = new ExternalMtpHead { Path = "/m/u.gguf", Kind = ExternalMtpHeadKind.Unknown } };
+    Assert.False(Has(Validate(unknownOn, Gguf()), CommandValidation.ExternalMtpHeadWithoutMtp));
+    Assert.True(Has(Validate(unknownOn, Gguf()), CommandValidation.ExternalMtpHeadTypeUnknown));
+
+    // Два id — разные строки (нет коллизии семантик, B-8 закрыт).
+    Assert.NotEqual(CommandValidation.ExternalMtpHeadWithoutMtp, CommandValidation.ExternalMtpHeadTypeUnknown);
+  }
+
   // ==================== 11. ManualSplitWithoutDevices (Warning) =======================
 
   [Fact]
