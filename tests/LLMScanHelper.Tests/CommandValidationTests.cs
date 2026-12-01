@@ -518,7 +518,7 @@ public class CommandValidationTests
   [Fact]
   public void MtpWithoutMtp_ExternalHeadChosen_NoFinding()
   {
-    var p = new LlamaServerParams { MtpAvailable = false, MtpChecked = true, ExternalMtpHeadPath = "/models/head-mtp.gguf" };
+    var p = new LlamaServerParams { MtpAvailable = false, MtpChecked = true, SelectedExternalMtpHead = new ExternalMtpHead { Path = "/models/head-mtp.gguf", Kind = ExternalMtpHeadKind.Mtp } };
     Assert.False(Has(Validate(p, Gguf(hasMtp: false)), CommandValidation.MtpWithoutMtp));
   }
 
@@ -528,7 +528,7 @@ public class CommandValidationTests
   [Fact]
   public void ExternalMtpHeadWithoutMtp_HeadSetButMtpOff_FiresWarning()
   {
-    var p = new LlamaServerParams { MtpChecked = false, ExternalMtpHeadPath = "/models/head-mtp.gguf" };
+    var p = new LlamaServerParams { MtpChecked = false, SelectedExternalMtpHead = new ExternalMtpHead { Path = "/models/head-mtp.gguf", Kind = ExternalMtpHeadKind.Mtp } };
     var m = Find(Validate(p, Gguf(hasMtp: false)), CommandValidation.ExternalMtpHeadWithoutMtp);
 
     Assert.NotNull(m);
@@ -539,7 +539,7 @@ public class CommandValidationTests
   [Fact]
   public void ExternalMtpHeadWithoutMtp_HeadSetAndMtpOn_NoFinding()
   {
-    var p = new LlamaServerParams { MtpChecked = true, ExternalMtpHeadPath = "/models/head-mtp.gguf" };
+    var p = new LlamaServerParams { MtpChecked = true, SelectedExternalMtpHead = new ExternalMtpHead { Path = "/models/head-mtp.gguf", Kind = ExternalMtpHeadKind.Mtp } };
     Assert.False(Has(Validate(p, Gguf(hasMtp: false)), CommandValidation.ExternalMtpHeadWithoutMtp));
   }
 
@@ -560,8 +560,7 @@ public class CommandValidationTests
   {
     var p = new LlamaServerParams
     {
-      ExternalMtpHeadKind = ExternalMtpHeadKind.Unknown,
-      ExternalMtpHeadPath = @"G:\Models\test\unreadable-head.gguf",
+      SelectedExternalMtpHead = new ExternalMtpHead { Path = @"G:\Models\test\unreadable-head.gguf", Kind = ExternalMtpHeadKind.Unknown },
     };
     var m = Find(Validate(p, Gguf()), CommandValidation.ExternalMtpHeadTypeUnknown);
 
@@ -571,13 +570,10 @@ public class CommandValidationTests
   }
 
   [Fact]
-  public void ExternalMtpHeadTypeUnknown_NoHeadPath_NoFinding()
+  public void ExternalMtpHeadTypeUnknown_NoHead_NoFinding()
   {
-    var p = new LlamaServerParams
-    {
-      ExternalMtpHeadKind = ExternalMtpHeadKind.Unknown,
-      ExternalMtpHeadPath = "",
-    };
+    // Голова не выбрана (SelectedExternalMtpHead = null) — предупреждения нет.
+    var p = new LlamaServerParams();
     Assert.False(Has(Validate(p, Gguf()), CommandValidation.ExternalMtpHeadTypeUnknown));
   }
 
@@ -587,8 +583,7 @@ public class CommandValidationTests
     // Тип определён (Mtp) — голова будет использована, предупреждение не нужно.
     var p = new LlamaServerParams
     {
-      ExternalMtpHeadKind = ExternalMtpHeadKind.Mtp,
-      ExternalMtpHeadPath = @"G:\Models\test\mtp-head.gguf",
+      SelectedExternalMtpHead = new ExternalMtpHead { Path = @"G:\Models\test\mtp-head.gguf", Kind = ExternalMtpHeadKind.Mtp },
     };
     Assert.False(Has(Validate(p, Gguf()), CommandValidation.ExternalMtpHeadTypeUnknown));
   }

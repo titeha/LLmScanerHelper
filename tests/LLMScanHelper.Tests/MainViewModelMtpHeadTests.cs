@@ -51,13 +51,16 @@ public class MainViewModelMtpHeadTests
   }
 
   [Fact]
-  public void ToParams_Carries_ExternalMtpHeadPath()
+  public void ToParams_Carries_SelectedExternalMtpHead()
   {
     var vm = TestVm.New();
     vm.ExternalMtpHeadPath = "W:\\Models\\head-mtp.gguf";
 
     var p = vm.ToParams();
 
-    Assert.Equal("W:\\Models\\head-mtp.gguf", p.ExternalMtpHeadPath);
+    // F3: в params — выбранная голова (путь + тип). Без загруженной модели кандидатов нет →
+    // путь сохранён, тип Unknown (валидатор даст ExternalMtpHeadTypeUnknown, билдер не эмитит).
+    Assert.NotNull(p.SelectedExternalMtpHead);
+    Assert.Equal("W:\\Models\\head-mtp.gguf", p.SelectedExternalMtpHead!.Path);
   }
 }
