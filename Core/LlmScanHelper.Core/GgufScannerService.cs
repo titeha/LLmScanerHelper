@@ -137,7 +137,16 @@ namespace LlmScanHelper.Models
         });
 
         // E4: привязка внешних MTP-голов к моделям по папке + «потерянные головы».
-        AttachMtpHeads(models, headsByDir, headFilesByDir, warnings);
+        // Изоляция (m-2): падение привязки не должно стирать каталог — модели из этого каталога
+        // всё равно возвращаются, о проблеме пишется предупреждение. Общий catch Scan() — как есть.
+        try
+        {
+          AttachMtpHeads(models, headsByDir, headFilesByDir, warnings);
+        }
+        catch (Exception ex)
+        {
+          warnings.Add("прязка MTP-голов не выполнена: " + ex.Message);
+        }
 
         // Локальные mmproj из той же папки: в LocalMmproj — по одному представителю на набор,
         // полный список шардов — в MmprojShardPaths.
@@ -218,7 +227,9 @@ namespace LlmScanHelper.Models
         var heads = headsByDir[dir];
         if (heads.Count == 0) continue;
 
-        var mains = models.Where(m => (Path.GetDirectoryName(m.FullPath) ?? "") == dir).ToList();
+        // Ключи словарей — OrdinalIgnoreCase, поэтому и сравнение папок — без учёта регистра,
+        // иначе при расхождении регистра головы объявляются «потерянными» (m-1).
+        var mains = models.Where(m => SameDir(Path.GetDirectoryName(m.FullPath) ?? "", dir)).ToList();
         if (mains.Count == 0)
         {
           var files = string.Join(", ", headFilesByDir.TryGetValue(dir, out var f) ? f : new List<string>());
@@ -260,15 +271,13 @@ namespace LlmScanHelper.Models
     /// </summary>
     private static ExternalMtpHeadKind ClassifyHeadKind(string headPath)
     {
-      GgufInfo g;
-      try
-      {
-        g = GgufInfo.Read(headPath);
-      }
-      catch
-      {
-        return ExternalMtpHeadKind.Unknown; // пустой/битый/нечитаемый файл головы
-      }
+      // Сигнатуры GGUF нет (пустой / не-GGUF / случайные байты) — голова просто без типа.
+      if (!HasGgufMagic(headPath))
+        return ExternalMtpHeadKind.Unknown;
+
+      // Сигнатура есть, но заголовок не читается — порча: не глушим в Unknown молча, а бросаем
+      // исключение, чтобы изоляция в AttachMtpHeads (m-2) вернула модели и сообщила о причине.
+      GgufInfo g = GgufInfo.Read(headPath);
 
       // Неполный или нечистый набор не даёт права утверждать Draft — только Mtp подтверждён точно.
       if (g.MissingShardPaths.Count > 0 || (g.IntegrityNote ?? "").Length > 0)
@@ -276,6 +285,29 @@ namespace LlmScanHelper.Models
 
       return g.HasNextnEhProj ? ExternalMtpHeadKind.Mtp : ExternalMtpHeadKind.Draft;
     }
+
+    // Считает первые 4 байта и сверяет с сигнатурой GGUF («GGUF», 0x47 0x47 0x55 0x46).
+    // Нужно, чтобы отличить «заголовка просто нет» (Unknown, тихо) от «сигнатура есть, но порча»
+    // (падение, которое изолируется в AttachMtpHeads, а не скрывается в Unknown).
+    private static bool HasGgufMagic(string headPath)
+    {
+      try
+      {
+        using var fs = File.OpenRead(headPath);
+        if (fs.Length < 4) return false;
+        var magic = new byte[4];
+        if (fs.Read(magic, 0, 4) != 4) return false;
+        return magic[0] == 0x47 && magic[1] == 0x47 && magic[2] == 0x55 && magic[3] == 0x46;
+      }
+      catch
+      {
+        return false;
+      }
+    }
+
+    // Сравнение папок без учёта регистра (ключи словарей — OrdinalIgnoreCase).
+    private static bool SameDir(string a, string b) =>
+      string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Ранжирует головы папки под модель: «похожая» (после нормализации E1) — первой, затем
@@ -285,8 +317,17 @@ namespace LlmScanHelper.Models
     private static IReadOnlyList<HeadRef> RankHeadsForModel(string modelStem, IEnumerable<HeadRef> heads)
     {
       var orderedNames = ModelNameNormalizer.RankCandidates(modelStem, heads.Select(h => h.Name));
-      var byName = heads.ToDictionary(h => h.Name, h => h, StringComparer.OrdinalIgnoreCase);
-      return orderedNames.Where(n => byName.TryGetValue(n, out _)).Select(n => byName[n]).ToArray();
+      // Головы могут иметь одинаковые имена (например mtp-foo.gguf + shard-набор mtp-foo-*).
+      // GroupBy по имени (OrdinalIgnoreCase) сохраняет дубликаты внутри группы — ToDictionary бы
+      // бросил ArgumentException при коллизии и стер каталог (m-2). Порядок в группе — как в каталоге.
+      var byGroup = heads
+        .GroupBy(h => h.Name, StringComparer.OrdinalIgnoreCase)
+        .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
+      var ordered = new List<HeadRef>();
+      foreach (var name in orderedNames.Distinct(StringComparer.OrdinalIgnoreCase))
+        if (byGroup.TryGetValue(name, out var group))
+          ordered.AddRange(group);
+      return ordered;
     }
 
     private static void AddMmproj(Dictionary<string, Dictionary<string, MmprojGroup>> byDir,
