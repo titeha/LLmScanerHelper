@@ -248,6 +248,79 @@ public class GgufScannerGroupingTests
               fileName.Contains("-draft", StringComparison.OrdinalIgnoreCase);
     }
 
+    // ===================== F4 — надёжность привязки MTP-голов (m-1, m-2)
+
+    // m-1: сравнение папок — OrdinalIgnoreCase (не «==»), иначе головы «теряются» при расхождении
+    // регистра. На тестовой ФС EnumerateFiles возвращает регистр с диска, поэтому реального
+    // расхождения для одной папки не бывает — OrdinalIgnoreCase здесь защитный инвариант, а тест
+    // проверяет симптом бага: глава в папке модели привязана, «потерянных» предупреждений нет.
+    [Fact]
+    public void Голова_привязывается_к_модели_в_той_же_папке_без_предупреждений()
+    {
+        using var tmp = new TempDir();
+        MakeFile(tmp.Dir, "SomeModel-Q8_0.gguf", 100);
+        // Валидная голова (заголовок читается, без nextn.eh_proj → Draft): без «нечитаемого» warning.
+        var kv = new Dictionary<string, (int typeId, object value)>
+        {
+            ["general.architecture"] = (8, "llama"),
+            ["llama.block_count"] = (5, 4),
+        };
+        GgufFixtures.Write(Path.Combine(tmp.Dir, "mtp-Ornith-head-Q8_0.gguf"), kv, new List<GgufFixtures.TensorInfo>());
+
+        var res = GgufScannerService.Scan(tmp.Dir);
+
+        var m = Assert.Single(res.Models);
+        Assert.Equal("SomeModel-Q8_0", m.FileName);
+        Assert.Single(m.ExternalMtpHeads);
+        Assert.Empty(res.Warnings); // ни «потерянных голов», ни «нечитаемого типа»
+    }
+
+    // m-2 (коллизия): головы с одинаковыми именами (mtp-foo.gguf + shard-набор mtp-foo-*-of-*) не
+    // должны ронять скан ArgumentException из ToDictionary и не должны теряться.
+    [Fact]
+    public void Две_голова_с_одним_именем_обе_привязаны_без_ошибки()
+    {
+        using var tmp = new TempDir();
+        MakeFile(tmp.Dir, "Model-Q8_0.gguf", 100);            // одна модель
+        MakeFile(tmp.Dir, "mtp-foo.gguf", 30);                // голова, stem mtp-foo
+        MakeFile(tmp.Dir, "mtp-foo-00001-of-00002.gguf", 40); // shard-набор того же stem mtp-foo
+
+        var res = GgufScannerService.Scan(tmp.Dir);
+
+        Assert.Null(res.Error); // не ArgumentException из ToDictionary
+        var m = Assert.Single(res.Models);
+        Assert.Equal("Model-Q8_0", m.FileName);
+        Assert.Equal(2, m.ExternalMtpHeads.Count); // обе головы на месте
+    }
+
+    // m-2 (изоляция отказа): падение привязки голов (порча — сигнатура GGUF есть, заголовок нет)
+    // не стирает каталог: модели возвращаются, о проблеме пишется предупреждение с причиной.
+    [Fact]
+    public void Падение_прязки_голов_не_стирает_модели_и_не_молчит()
+    {
+        using var tmp = new TempDir();
+        MakeFile(tmp.Dir, "Model-Q8_0.gguf", 100);
+        // Сигнатура GGUF есть, но заголовок оборван на первой KV (kvCount=1, дальше нет байтов)
+        // → чтение бросает и ClassifyHeadKind не глушит её в Unknown.
+        var corrupt = new byte[]
+        {
+            0x47, 0x47, 0x55, 0x46,                    // «GGUF»
+            0x03, 0x00, 0x00, 0x00,                    // версия 3
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,   // tensorCount = 0
+            0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,   // kvCount = 1
+        };
+        File.WriteAllBytes(Path.Combine(tmp.Dir, "mtp-corrupt.gguf"), corrupt);
+
+        var res = GgufScannerService.Scan(tmp.Dir);
+
+        Assert.Null(res.Error); // модели на месте, каталог не потерян
+        var m = Assert.Single(res.Models);
+        Assert.Equal("Model-Q8_0", m.FileName);
+        var w = Assert.Single(res.Warnings);
+        // Причина в сообщении исключения (EndOfStream — заголовок оборван), имя файла не несёт.
+        Assert.Contains("прязка MTP-голов не выполнена", w);
+    }
+
     // ===================== ложная группировка =====================
 
     [Fact]
