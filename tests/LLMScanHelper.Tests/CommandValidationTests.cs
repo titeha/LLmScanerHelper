@@ -1034,5 +1034,68 @@ public class CommandValidationTests
     Assert.False(Has(msgs, CommandValidation.RopeScaleWithoutCtx));
   }
 
+  // ==================== m-6. RopeScaleWithoutCtx: разрешённый контекст (ContextConfig) ==========
+  // m-6: RuleRope раньше брал плоский p.Context; для ModelDefault сервер использует
+  // context_length модели (n_ctx_slot), а не -c. Проверка — что правило смотрит на
+  // ctx.TotalContext (уже разрешённый FromContextResolver), а не на сырой -c.
+
+  [Fact]
+  public void RopeScaleWithoutCtx_ModelDefault_UsesModelCtx_NoFalsePositive()
+  {
+    // ModelDefault: total = context_length модели = 131072 (из Gguf), несмотря на сырой -c 8192.
+    // scale 2 × orig 32768 = 65536 < 131072 → эффекта достаточно → предупреждения НЕ должно быть
+    // (наивная проверка по p.Context = 8192 дала бы ложное срабатывание).
+    var p = new LlamaServerParams
+    {
+      RopeScale = 2.0, YarnOrigCtx = 32768, Context = 8192,
+      ContextConfig = new ContextConfig { Slots = 1, Mode = ContextMode.ModelDefault },
+    };
+    Assert.False(Has(Validate(p, Gguf(contextLength: 131_072)), CommandValidation.RopeScaleWithoutCtx));
+  }
+
+  [Fact]
+  public void RopeScaleWithoutCtx_ModelDefault_SmallModelCtx_Fires()
+  {
+    // ModelDefault, но у модели сам ctx мал (32768): scale 2 × orig 32768 = 65536 > 32768 → да.
+    var p = new LlamaServerParams
+    {
+      RopeScale = 2.0, YarnOrigCtx = 32768, Context = 8192,
+      ContextConfig = new ContextConfig { Slots = 1, Mode = ContextMode.ModelDefault },
+    };
+    var m = Find(Validate(p, Gguf(contextLength: 32_768)), CommandValidation.RopeScaleWithoutCtx);
+    Assert.NotNull(m);
+    Assert.Equal(ValidationSeverity.Warning, m!.Severity);
+    // В тексте — разрешённый контекст модели (32768), а не сырой -c (8192).
+    Assert.Contains("32768", m.Text);
+    Assert.DoesNotContain("8192", m.Text);
+  }
+
+  [Fact]
+  public void RopeScaleWithoutCtx_TotalPool_UsesTotalContext()
+  {
+    // TotalPool: total = TotalContext = 200000; сырой -c 8192 не при чём.
+    var p = new LlamaServerParams
+    {
+      RopeScale = 2.0, YarnOrigCtx = 32768, Context = 8192,
+      ContextConfig = new ContextConfig { Slots = 1, Mode = ContextMode.TotalPool, TotalContext = 200_000 },
+    };
+    Assert.False(Has(Validate(p, Gguf(contextLength: 32_768)), CommandValidation.RopeScaleWithoutCtx));
+  }
+
+  [Fact]
+  public void RopeScaleWithoutCtx_PerSlotLimit_UsesComputedTotal()
+  {
+    // PerSlotLimit: total = Slots × PerSlotContextLimit = 2 × 16384 = 32768 < scale 2 × orig 32768 = 65536 → да.
+    var p = new LlamaServerParams
+    {
+      RopeScale = 2.0, YarnOrigCtx = 32768, Context = 8192,
+      ContextConfig = new ContextConfig { Slots = 2, Mode = ContextMode.PerSlotLimit, PerSlotContextLimit = 16384 },
+    };
+    var m = Find(Validate(p, Gguf(contextLength: 131_072)), CommandValidation.RopeScaleWithoutCtx);
+    Assert.NotNull(m);
+    Assert.Contains("32768", m!.Text);
+    Assert.DoesNotContain("8192", m.Text);
+  }
+
 // __S03_PART2__
 }

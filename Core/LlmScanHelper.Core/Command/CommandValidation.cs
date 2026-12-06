@@ -388,6 +388,19 @@ public static class CommandValidation
 
   private static string Num(double v) => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
 
+  /// <summary>m-6: эффективный общий пул контекста, который реально использует сервер, а не сырой
+  // -c из UI. ModelDefault — из модели (g.ContextLength; arg.cpp: n_ctx_slot = context_length),
+  // TotalPool — явный -c (ctx.TotalContext), PerSlotLimit — Slots × лимит на слот
+  // (ComputedTotalContext, server.cpp:136-143). 0, если данных недостаточно (как раньше
+  // плоский p.Context по умолчанию = 0 — «нечего сравнивать»).</summary>
+  private static int EffectiveTotalContext(ContextConfig ctx, GgufInfo? g)
+    => ctx.Mode switch
+    {
+      ContextMode.ModelDefault => g?.ContextLength is long len ? (int)len : 0,
+      ContextMode.PerSlotLimit => ctx.ComputedTotalContext is long c ? (int)c : (ctx.TotalContext ?? 0),
+      _ => ctx.TotalContext ?? 0,
+    };
+
   /// <summary>RoPE / YaRN (common/arg.cpp:2285-2348): недопустимый тип (Error), none + масштаб (Warning),
   ///  масштаб без подъёма -c (Warning). Порядок — после MoeCache, детерминизм сохранён.</summary>
   private static void RuleRope(LlamaServerParams p, GgufInfo? g, ContextConfig ctx, List<ValidationMessage> out_)
@@ -401,9 +414,14 @@ public static class CommandValidation
       out_.Add(new(ValidationSeverity.Warning, RopeScaleWithScalingNone,
         $"--rope-scaling none + --rope-scale {Num(p.RopeScale ?? 0)}: сервер принудительно вернёт freq_scale = 1.0 — реального масштабирования не будет. Выберите иной тип (linear/yarn) или уберите --rope-scale.", "--rope-scale"));
 
-    if (RopeScaleWithoutCtxWarning(p.RopeScale ?? 0, p.Context, p.YarnOrigCtx))
+    // m-6: берём эффективный общий пул из ContextConfig (ctx.Mode), а не плоский p.Context.
+    // Для ModelDefault сервер берёт контекст из модели (arg.cpp: n_ctx = n_ctx_slot = context_length),
+    // -c из UI игнорируется → предупреждение по сырому -c 8192 при модели с ctx 131072 было бы
+    // ложным. TotalPool — явный -c, PerSlotLimit — Slots × лимит на слот (server.cpp ComputedTotalContext).
+    int totalContext = EffectiveTotalContext(ctx, g);
+    if (RopeScaleWithoutCtxWarning(p.RopeScale ?? 0, totalContext, p.YarnOrigCtx))
       out_.Add(new(ValidationSeverity.Warning, RopeScaleWithoutCtx,
-        $"--rope-scale {Num(p.RopeScale ?? 0)} без подъёма -c: контекст (-c {p.Context}) ниже scale × orig-ctx ({Num((p.RopeScale ?? 0) * p.YarnOrigCtx)}). --rope-scale меняет только частоты RoPE; дополнительные токены появятся лишь при -c ≈ scale × orig-ctx. Поднимите -c.", "--rope-scale"));
+        $"--rope-scale {Num(p.RopeScale ?? 0)} без подъёма -c: контекст (-c {totalContext}) ниже scale × orig-ctx ({Num((p.RopeScale ?? 0) * p.YarnOrigCtx)}). --rope-scale меняет только частоты RoPE; дополнительные токены появятся лишь при -c ≈ scale × orig-ctx. Поднимите -c.", "--rope-scale"));
   }
 
   // ── Reasoning-предикаты (чистые, unit-тестируемые; S3: end-to-end после S04/S05/S09) ──
