@@ -210,6 +210,9 @@ namespace LlmScanHelper.Models.Command
     // ── Speculative decoding (MTP) ─────────────────────────────────────
     /// <summary>Тип спекулятивного декодирования.</summary>
     public const string SpecType = "--spec-type";
+    /// <summary>Значение --spec-type для MTP-головы (есть blk.&lt;last&gt;.nextn.eh_proj.weight).
+    /// F3/m-4: выделен в константу, чтобы билдер не эмитил литерал «draft-mtp».</summary>
+    public const string SpecTypeDraftMtp = "draft-mtp";
     /// <summary>Значение --spec-type для отдельного черновика (standalone draft, --spec-draft-model).</summary>
     public const string SpecTypeDraftSimple = "draft-simple";
     /// <summary>Файл черновика для спекулятивного декодирования (--model-draft / -md).</summary>

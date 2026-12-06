@@ -285,27 +285,28 @@ public static class CommandValidation
   {
     // Внешняя голова (standalone draft) работает и без встроенной MTP — это штатный сценарий,
     // поэтому при выбранной голове предупреждение не даём (иначе ложно билим бы на модели без MTP).
-    if (p.MtpChecked && g is not null && !g.HasMtp && string.IsNullOrEmpty(p.ExternalMtpHeadPath))
+    if (p.MtpChecked && g is not null && !g.HasMtp && p.SelectedExternalMtpHead == null)
       out_.Add(new(ValidationSeverity.Warning, MtpWithoutMtp,
         "MTP включён, но в модели нет MTP/nextn-тензоров: --spec-type draft-mtp не будет сгенерирован (флаг бесполезен). Отключи MTP, выбери модель с MTP или укажи внешнюю голову.", "--spec-type"));
   }
 
-  /// <summary>ExternalMtpHeadWithoutMtp: внешняя голова выбрана, но MTP выключен — черновик не
-  /// эмитируется. Warning: пользователь, скорее всего, забыл включить MTP.</summary>
+  /// <summary>ExternalMtpHeadWithoutMtp (F3): выбрана внешняя голова, но MTP выключен — черновик не
+  /// эмитится. Warning: пользователь, скорее всего, забыл включить MTP. Тип головы (draft-mtp /
+  /// draft-simple) здесь не называется — он определяется по заголовку выбранной головы.</summary>
   private static void RuleExternalMtpHead(LlamaServerParams p, GgufInfo? g, ContextConfig ctx, List<ValidationMessage> out_)
   {
-    if (!string.IsNullOrEmpty(p.ExternalMtpHeadPath) && !p.MtpChecked)
+    if (p.SelectedExternalMtpHead != null && !p.MtpChecked)
       out_.Add(new(ValidationSeverity.Warning, ExternalMtpHeadWithoutMtp,
-        "Внешняя MTP-голова выбрана, но MTP выключен: --spec-type draft-simple с --spec-draft-model не будет сгенерирован. Включи MTP, чтобы черновик работал.", "--spec-draft-model"));
+        "Внешняя MTP-голова выбрана, но MTP выключен: --spec-type и --spec-draft-model не будут сгенерированы. Включи MTP, чтобы черновик работал.", "--spec-draft-model"));
   }
 
-  /// <summary>ExternalMtpHeadTypeUnknown (E3): внешняя MTP-голова прикреплена (путь задан), но её
-  /// тип не определён по заголовку GGUF (Unknown) — builder не эмитит --spec-type/--spec-draft-model,
-  /// голова не будет использована. Для MTP-голов (есть blk.&lt;last&gt;.nextn.eh_proj.weight)
-  /// используется draft-mtp (+ --spec-draft-type-k/-v), для остальных — draft-simple.</summary>
+  /// <summary>ExternalMtpHeadTypeUnknown (F3): выбрана внешняя голова с типом Unknown (заголовок GGUF
+  /// не прочитался) — builder не эмитит --spec-type/--spec-draft-model, голова не будет использована.
+  /// Для MTP-голов (есть blk.&lt;last&gt;.nextn.eh_proj.weight) используется draft-mtp
+  /// (+ --spec-draft-type-k/-v), для остальных — draft-simple.</summary>
   private static void RuleExternalMtpHeadTypeUnknown(LlamaServerParams p, GgufInfo? g, ContextConfig ctx, List<ValidationMessage> out_)
   {
-    if (p.ExternalMtpHeadKind == ExternalMtpHeadKind.Unknown && !string.IsNullOrWhiteSpace(p.ExternalMtpHeadPath))
+    if (p.SelectedExternalMtpHead is { Kind: ExternalMtpHeadKind.Unknown })
       out_.Add(new(ValidationSeverity.Warning, ExternalMtpHeadTypeUnknown,
         "Внешняя MTP-голова прикреплена, но её тип (draft-mtp/draft-simple) не определён по заголовку GGUF: --spec-type и --spec-draft-model не сгенерируются — голова не будет использована. Для MTP-голов (есть blk.<last>.nextn.eh_proj.weight) используется draft-mtp (+ --spec-draft-type-k/-v), для остальных — draft-simple. Проверьте файл головы.", "--spec-type"));
   }

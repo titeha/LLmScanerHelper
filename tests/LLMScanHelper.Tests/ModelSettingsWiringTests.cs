@@ -171,6 +171,8 @@ public class ModelSettingsWiringTests
     new object[] { "PresencePenalty", "PresencePenalty", 0.5 },
     new object[] { "FrequencyPenalty", "FrequencyPenalty", -0.5 },
     new object[] { "Seed", "Seed", 98765 },
+    // Внешняя MTP-голова (F3): путь выбираемой головы — по-модельно (персистит, §13.2).
+    new object[] { "ExternalMtpHeadPath", "ExternalMtpHeadPath", @"G:\Models\test\head-mtp.gguf" },
   };
 
   [Theory]
@@ -344,5 +346,74 @@ public class ModelSettingsWiringTests
     var (command, _) = RoundTrip("YarnBetaFast", "YarnBetaFast", 20.0);
     Assert.DoesNotContain("(сначала выбери модель)", command);
     Assert.Contains("--yarn-beta-fast 20", command);
+  }
+
+  // ==================== F3: внешняя MTP-голова — roundtrip «выбрал → сохранил → перечитал → собрал строку» ===
+
+  // private ApplyModelProfile(ModelEntry, GgufInfo) через reflection (метод приватный; править VM-
+  // файлы запрещено скопом задачи). Тот же приём, что и в LoadProfile выше.
+  private static void ApplyProfile(MainViewModel vm, ModelEntry entry, GgufInfo g)
+  {
+    var m = VmType.GetMethod(
+        "ApplyModelProfile",
+        BindingFlags.NonPublic | BindingFlags.Instance, null,
+        new[] { typeof(ModelEntry), typeof(GgufInfo) }, null!)
+      ?? throw new MissingMethodException("ApplyModelProfile не найден");
+    m.Invoke(vm, new object[] { entry, g });
+  }
+
+  // Установить выбранную модель без асинхронной перезагрузки (свойство SelectedModel триггерит
+  // LoadModelAsync — чтение файла). Поле _selectedModel — private, доступ через reflection.
+  private static void SetSelectedModel(MainViewModel vm, ModelEntry entry)
+  {
+    var f = VmType.GetField("_selectedModel", BindingFlags.NonPublic | BindingFlags.Instance)
+      ?? throw new MissingMemberException("_selectedModel не найдено");
+    f.SetValue(vm, entry);
+  }
+
+  [Fact]
+  public void ExternalMtpHeadPath_RoundTrip_EmitsSelectedHead()
+  {
+    // F3 (acceptance п.1 / §13.2): выбрал ВТОРУЮ голову → SaveNow → новый store → Apply → ToParams
+    // → в строке путь именно выбранной головы, тип — из её заголовка (draft-mtp + KV). Модель с
+    // built-in MTP, чтобы гейт MtpChecked пережил перезагрузку (ApplyModelProfile ставит
+    // MtpChecked = MtpAvailable && ms.MtpChecked).
+    string tmp = TempFile();
+    const string headPath = @"G:\Models\test\mtp-head-B.gguf";
+    var entryWithHead = new ModelEntry
+    {
+      FullPath = ModelPath,
+      FileName = "model.gguf",
+      ExternalMtpHeads = new() { new ExternalMtpHead { Path = headPath, Kind = ExternalMtpHeadKind.Mtp } },
+    };
+    var g = new GgufInfo
+    {
+      Arch = "llama", BlockCount = 48, ContextLength = 131072, FileSize = 10_000_000_000L,
+      MtpSize = 1, HasReasoning = false, HasChatTemplate = false, ToolSupport = ToolSupportKind.No,
+    };
+    try
+    {
+      var vm1 = TestVm.New();
+      vm1.UseSettingsStoreForTest(new SettingsStore(tmp));
+      ApplyProfile(vm1, entryWithHead, g);
+      vm1.ExternalMtpHeadPath = headPath;   // выбор ⇒ MtpChecked = true
+      vm1._currentPath = ModelPath;
+      vm1.FlushPendingSave();
+
+      var vm2 = TestVm.New();
+      var store2 = new SettingsStore(tmp);
+      store2.Load();
+      vm2.UseSettingsStoreForTest(store2);
+      vm2._gguf = g;         // как в LoadProfile: метаданные + путь модели для сборки команды
+      vm2._currentPath = ModelPath;
+      SetSelectedModel(vm2, entryWithHead);  // ToParams разрешает выбранную голову из SelectedModel
+      ApplyProfile(vm2, entryWithHead, g);
+      string command = vm2.BuildCommand(ModelPath);
+
+      Assert.DoesNotContain("(сначала выбери модель)", command);
+      Assert.Contains("--spec-type draft-mtp", command);
+      Assert.Contains("--spec-draft-model \"" + headPath + "\"", command);
+    }
+    finally { if (File.Exists(tmp)) File.Delete(tmp); }
   }
 }

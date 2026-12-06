@@ -94,13 +94,9 @@ namespace LlmScanHelper.ViewModels
       FrequencyPenalty = FrequencyPenalty, Seed = Seed,
       MtpAvailable = MtpAvailable, MtpChecked = MtpChecked, DraftMax = DraftMax, DraftMin = DraftMin,
       DraftP = DraftP, DraftK = DraftK, DraftV = DraftV,
-      // F2 гибрид (решение владельца C): путь — явный выбор пользователя (vm.ExternalMtpHeadPath,
-      // персистится в settings) приоритетен; иначе — лучший кандидат выбранной модели (E3: сканер
-      // классифицировал тип по GGUF-заголовку, один на папку). Тип головы — из модели.
-      ExternalMtpHeadKind = SelectedModel?.ExternalMtpHeadKind ?? ExternalMtpHeadKind.Unknown,
-      ExternalMtpHeadPath = !string.IsNullOrWhiteSpace(ExternalMtpHeadPath)
-        ? ExternalMtpHeadPath
-        : (SelectedModel?.ExternalMtpHeadPaths is { Count: > 0 } hs ? hs[0] : ""),
+      // F3: выбираем конкретную голову из кандидатов модели по пути пользователя (vm.ExternalMtpHeadPath,
+      // персистится в settings). Тип — из самой головы (SelectedExternalMtpHead), а не со всей папки.
+      SelectedExternalMtpHead = ResolveSelectedExternalHead(SelectedModel, ExternalMtpHeadPath),
       ReasoningMode = ReasoningMode, ReasoningPreserve = ReasoningPreserve, OpOffload = OpOffload,
       MoeCacheMiB = MoeCacheMiB, CpuMoe = CpuMoe, NCpuMoe = NCpuMoe, ReasonBudget = ReasonBudget,
       ReasonBudgetMessage = ReasonBudgetMessage,
@@ -112,6 +108,22 @@ namespace LlmScanHelper.ViewModels
       Gpus = _gpus, ReserveComputeGiB = ReserveComputeGiB, ReserveDesktopGiB = ReserveDesktopGiB,
       SelectedModelDisplayName = SelectedModel?.DisplayName ?? "",
     };
+
+    // F3: разрешает ВЫБРАННУЮ внешнюю голову из кандидатов модели по пути пользователя. Тип — из
+    // самой головы. Путь задан, но не совпал ни с одним кандидатом (файл устарел/перенесён) → голова
+    // с Kind=Unknown (валидатор даст ExternalMtpHeadTypeUnknown, билдер ничего не эмитит). Путь не
+    // задан → null (нейтральный дефолт: строка baseline не меняется, CONTEXT §5.3).
+    private static ExternalMtpHead? ResolveSelectedExternalHead(ModelEntry? model, string? chosenPath)
+    {
+      if (string.IsNullOrWhiteSpace(chosenPath)) return null;
+      var heads = model?.ExternalMtpHeads;
+      if (heads is { Count: > 0 })
+      {
+        var match = heads.FirstOrDefault(h => string.Equals(h.Path, chosenPath, StringComparison.OrdinalIgnoreCase));
+        if (match != null) return match;
+      }
+      return new ExternalMtpHead { Path = chosenPath!.Trim(), Kind = ExternalMtpHeadKind.Unknown };
+    }
 
     // ==================== Буфер обмена ====================
 

@@ -221,45 +221,40 @@ public static class LlamaServerCommandBuilder
     }
 
     // Спекулятивное декодирование. Внешняя MTP-голова (standalone-файл) и встроенная MTP целевой модели.
-    // (E3) --spec-type выбирается по типу внешней головы (E2 — определён по заголовку GGUF):
+    // F3: --spec-type выбирается по ВЫБРАННОЙ голове (SelectedExternalMtpHead — {Path,Kind}), а не по
+    // всей папке (m-3). Тип — из заголовка GGUF головы (E2):
     //   Mtp    → draft-mtp + --spec-draft-model <head> + KV-типы (--spec-draft-type-k/-v,
     //            обязательны для draft-mtp: draft-контекст хранится в cache_type_k/v);
     //   Draft  → draft-simple + --spec-draft-model <head> (обычный draft, без KV-типов);
     //   Unknown→ ничего не эмитим (warning — правило ExternalMtpHeadTypeUnknown).
-    // Путь берётся из выбора пользователя: MtpChecked обязателен (L1). Дефолты (Unknown/пустой путь)
-    // не меняют строку (инвариант CONTEXT §5.3).
-    if (p.MtpChecked && p.ExternalMtpHeadKind != ExternalMtpHeadKind.Unknown && !string.IsNullOrWhiteSpace(p.ExternalMtpHeadPath))
+    // Эмиссия только при MtpChecked (гейт L1) и непустом выборе; для ЛЮБОЙ эмитируемой головы
+    // возвращаются -n-max/-n-min/-p-min (F2 их потерял — B-4). Дефолт (голова не выбрана) не меняет
+    // строку (инвариант CONTEXT §5.3). Имена флагов — только ServerFlags.* (m-4): нет литералов --spec-.
+    if (p.MtpChecked && p.SelectedExternalMtpHead is { } head && !string.IsNullOrWhiteSpace(head.Path))
     {
-      sb.Append(' ').Append(ServerFlags.SpecType).Append(' ').Append(
-        p.ExternalMtpHeadKind == ExternalMtpHeadKind.Mtp ? "draft-mtp" : ServerFlags.SpecTypeDraftSimple);
-      sb.Append(' ').Append(ServerFlags.SpecDraftModel).Append(" \"").Append((p.ExternalMtpHeadPath ?? "").Replace("\"", "\\\"")).Append('"');
-      if (p.ExternalMtpHeadKind == ExternalMtpHeadKind.Mtp)
+      string type = head.Kind == ExternalMtpHeadKind.Mtp
+        ? ServerFlags.SpecTypeDraftMtp
+        : (head.Kind == ExternalMtpHeadKind.Draft ? ServerFlags.SpecTypeDraftSimple : "");
+      // Unknown (type == "") → ничего не эмитим; warning — валидатор (ExternalMtpHeadTypeUnknown).
+      if (type.Length > 0)
       {
-        sb.Append(' ').Append(ServerFlags.SpecDraftTypeK).Append(' ').Append(p.DraftK);
-        sb.Append(' ').Append(ServerFlags.SpecDraftTypeV).Append(' ').Append(p.DraftV);
+        sb.Append(' ').Append(ServerFlags.SpecType).Append(' ').Append(type);
+        sb.Append(' ').Append(ServerFlags.SpecDraftModel).Append(" \"").Append(head.Path.Replace("\"", "\\\"")).Append('"');
+        if (head.Kind == ExternalMtpHeadKind.Mtp)
+        {
+          sb.Append(' ').Append(ServerFlags.SpecDraftTypeK).Append(' ').Append(p.DraftK);
+          sb.Append(' ').Append(ServerFlags.SpecDraftTypeV).Append(' ').Append(p.DraftV);
+        }
+        AppendDraftCount(sb, p);
       }
-      int dMax = p.DraftMax;
-      int dMin = Math.Min(p.DraftMin, dMax);
-      double dP = p.DraftP;
-      sb.Append(' ').Append(ServerFlags.SpecDraftNMax).Append(' ').Append(dMax);
-      sb.Append(' ').Append(ServerFlags.SpecDraftNMin).Append(' ').Append(dMin);
-      if (dP > 0)
-        sb.Append(' ').Append(ServerFlags.SpecDraftPMin).Append(' ').Append(dP.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture));
     }
     // Встроенная MTP целевой модели (MTP/nextn-тензоры в самой модели): draft-mtp без --spec-draft-model.
     else if (p.MtpAvailable && p.MtpChecked && g.HasMtp)
     {
-      int dMax = p.DraftMax;
-      int dMin = Math.Min(p.DraftMin, dMax);
-      double dP = p.DraftP;
-
-      sb.Append(" --spec-type draft-mtp");
-      sb.Append(" --spec-draft-n-max ").Append(dMax);
-      sb.Append(" --spec-draft-n-min ").Append(dMin);
-      if (dP > 0)
-        sb.Append(" --spec-draft-p-min ").Append(dP.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture));
-      sb.Append(" --spec-draft-type-k ").Append(p.DraftK);
-      sb.Append(" --spec-draft-type-v ").Append(p.DraftV);
+      sb.Append(' ').Append(ServerFlags.SpecType).Append(' ').Append(ServerFlags.SpecTypeDraftMtp);
+      AppendDraftCount(sb, p);
+      sb.Append(' ').Append(ServerFlags.SpecDraftTypeK).Append(' ').Append(p.DraftK);
+      sb.Append(' ').Append(ServerFlags.SpecDraftTypeV).Append(' ').Append(p.DraftV);
     }
 
     if (g.HasReasoning)
@@ -307,6 +302,18 @@ public static class LlamaServerCommandBuilder
     AppendTri(sb, p.OpOffload, ServerFlags.OpOffload, ServerFlags.NoOpOffload);
 
     return sb.ToString();
+  }
+
+  // -n-max/-n-min/-p-min: общие для внешней головы и встроенной MTP. dMin ≤ dMax (L1-формула);
+  // dP = 0 → флаг не эмитится (дефолт). Имена флагов — только ServerFlags.* (m-4).
+  private static void AppendDraftCount(StringBuilder sb, LlamaServerParams p)
+  {
+    int dMax = p.DraftMax;
+    int dMin = Math.Min(p.DraftMin, dMax);
+    sb.Append(' ').Append(ServerFlags.SpecDraftNMax).Append(' ').Append(dMax);
+    sb.Append(' ').Append(ServerFlags.SpecDraftNMin).Append(' ').Append(dMin);
+    if (p.DraftP > 0)
+      sb.Append(' ').Append(ServerFlags.SpecDraftPMin).Append(' ').Append(p.DraftP.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture));
   }
 
   public static List<string> BuildWarnings(LlamaServerParams p, GgufInfo? g)

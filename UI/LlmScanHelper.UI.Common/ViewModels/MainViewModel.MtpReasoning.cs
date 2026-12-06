@@ -96,8 +96,9 @@ namespace LlmScanHelper.ViewModels
     private string _draftV = "q8_0";
     public string DraftV { get => _draftV; set { if (Set(ref _draftV, value)) SaveSoon(); } }
 
-    // Список внешних MTP-голов, привязанных к текущей модели (шаг 1: привязка в сканере к родителю).
-    // В ModelEntry.ExternalMtpHeadPaths — «родительская» копия для split-моделей; файл один, берём первый.
+    // Список путей внешних MTP-голов, привязанных к текущей модели (шаг 1: привязка в сканере к
+    // родителю). В ModelEntry.ExternalMtpHeads — по голове (с типом); здесь — только пути для
+    // отображения в комбобоксе (выбор = путь, тип разрешается в ToParams по выбранному пути).
     private IReadOnlyList<string> _externalMtpHeadCandidates = Array.Empty<string>();
     public IReadOnlyList<string> ExternalMtpHeadCandidates => _externalMtpHeadCandidates;
 

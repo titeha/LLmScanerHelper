@@ -81,13 +81,13 @@ public sealed record LlamaServerParams
   public string DraftK { get; init; } = "q8_0";
   public string DraftV { get; init; } = "q8_0";
 
-  // Внешняя MTP-голова (standalone draft, --spec-draft-model). Тип определяется сканером по
-  // заголовку GGUF головы (ModelEntry.ExternalMtpHeadKind); путь — лучший кандидат из
-  // ModelEntry.ExternalMtpHeadPaths. Отличается от встроенной MTP (draft-mtp) — это отдельный
-  // файл, а не слои модели. Дефолты (Unknown / пустой путь) НЕ меняют строку команды относительно
-  // baseline (инвариант CONTEXT §5.3). Взаимоисключающие пути с встроенной MTP в builder (else-if).
-  public ExternalMtpHeadKind ExternalMtpHeadKind { get; init; } = ExternalMtpHeadKind.Unknown;
-  public string ExternalMtpHeadPath { get; init; } = "";
+  // Внешняя MTP-голова (standalone draft, --spec-draft-model) — ВЫБРАННАЯ пользователем голова.
+  // F3: несёт и путь, и тип (ExternalMtpHead{Path,Kind}) — тип берётся из конкретной головы, а не
+  // со всей папки (m-3). Отличается от встроенной MTP (draft-mtp) — это отдельный файл, а не слои
+  // модели. null = голова не выбрана. Гейт MtpChecked обязателен (L1). Дефолт (null) НЕ меняет
+  // строку команды относительно baseline (инвариант CONTEXT §5.3). Взаимоисключающие пути с
+  // встроенной MTP в builder (else-if).
+  public ExternalMtpHead? SelectedExternalMtpHead { get; init; }
 
   // Reasoning
   public string ReasoningMode { get; init; } = AppDefaults.DefaultReasoningMode;
