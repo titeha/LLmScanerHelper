@@ -318,7 +318,7 @@ public class GgufScannerGroupingTests
         Assert.Equal("Model-Q8_0", m.FileName);
         var w = Assert.Single(res.Warnings);
         // Причина в сообщении исключения (EndOfStream — заголовок оборван), имя файла не несёт.
-        Assert.Contains("прязка MTP-голов не выполнена", w);
+        Assert.Contains("приязка MTP-голов не выполнена", w);
     }
 
     // ===================== ложная группировка =====================

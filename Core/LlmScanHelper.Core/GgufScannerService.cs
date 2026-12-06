@@ -145,7 +145,7 @@ namespace LlmScanHelper.Models
         }
         catch (Exception ex)
         {
-          warnings.Add("прязка MTP-голов не выполнена: " + ex.Message);
+          warnings.Add("приязка MTP-голов не выполнена: " + ex.Message);
         }
 
         // Локальные mmproj из той же папки: в LocalMmproj — по одному представителю на набор,
