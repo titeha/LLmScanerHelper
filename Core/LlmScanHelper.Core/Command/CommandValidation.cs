@@ -54,6 +54,7 @@ public static class CommandValidation
   public const string RopeScalingNotAllowed = "RopeScalingNotAllowed";
   public const string RopeScaleWithoutCtx = "RopeScaleWithoutCtx";
   public const string RopeScaleWithScalingNone = "RopeScaleWithScalingNone";
+  public const string LazyModeWithoutMmap = "LazyModeWithoutMmap";
 
   /// <summary>Все идентификаторы правил (для тестов и будущего UI).</summary>
   public static IReadOnlyCollection<string> All { get; } = new[]
@@ -65,7 +66,7 @@ public static class CommandValidation
     ManualSplitWithoutDevices,
     InvalidTensorSplit, ReasoningEffortUnsupported, ReasoningEffortUnknownList,
     ReasoningEffortInvalidValue, ReasonPreserveUnconfirmed, KvUnifiedOffWithManySlots,
-    LoadModeNotAllowed,
+    LoadModeNotAllowed, LazyModeWithoutMmap,
     MoeCacheNegative, FitDisabledByOverrides,
     RopeScalingNotAllowed, RopeScaleWithoutCtx, RopeScaleWithScalingNone,
   };
@@ -103,6 +104,7 @@ public static class CommandValidation
       [RopeScalingNotAllowed] = (ValidationSeverity.Error, "тип RoPE вне {none,linear,yarn} (сервер бросает invalid_argument)"),
       [RopeScaleWithoutCtx] = (ValidationSeverity.Warning, "--rope-scale > 1 без подъёма -c выше orig-ctx: эффекта нет"),
       [RopeScaleWithScalingNone] = (ValidationSeverity.Warning, "--rope-scaling none + --rope-scale: сервер принудительно вернёт freq_scale 1.0"),
+      [LazyModeWithoutMmap] = (ValidationSeverity.Warning, "--lazy-mode on без --load-mode mmap (none/mlock/dio): ленивая загрузка не включится"),
     };
 
   // ── Вход: валидация разрешённого конфига. Порядок проверки фиксирован (детерминизм) ──
@@ -123,6 +125,7 @@ public static class CommandValidation
     RuleFitSplitMode(p, g, ctx, result);     // FitWithSplitModeTensor
     RuleKvTypes(p, g, ctx, result);          // KvTypeNotAllowed
     RuleLoadMode(p, g, ctx, result);         // LoadModeNotAllowed
+    RuleLazyMode(p, g, ctx, result);         // LazyModeWithoutMmap
     RuleMtp(p, g, ctx, result);              // MtpWithoutMtp
     RuleExternalMtpHead(p, g, ctx, result);       // ExternalMtpHeadWithoutMtp (L1: голова выбрана, MTP выключен)
     RuleExternalMtpHeadTypeUnknown(p, g, ctx, result); // ExternalMtpHeadTypeUnknown (E3: тип головы не определён)
@@ -270,6 +273,29 @@ public static class CommandValidation
     if (!string.IsNullOrEmpty(p.LoadMode) && !LoadModeAllowed.Contains(p.LoadMode))
       out_.Add(new(ValidationSeverity.Error, LoadModeNotAllowed,
         $"--load-mode ({p.LoadMode}) вне допустимого набора (auto, none, mmap, mlock, mmap+mlock, dio): сервер отклонит команду.", "--load-mode"));
+  }
+
+  /// <summary>LazyModeWithoutMmap: --lazy-mode on требует mmap, но --load-mode его не даёт
+  // (none/mlock/dio — common/arg.cpp:2675; эмбеддинг-слой читается лениво только при mmap).
+  // Warning: сервер запустится, но --lazy-mode on проигнорируется → ленивого чтения нет.
+  // Пустой --load-mode = серверный дефолт (auto) = mmap → предупреждения нет.</summary>
+  private static void RuleLazyMode(LlamaServerParams p, GgufInfo? g, ContextConfig ctx, List<ValidationMessage> out_)
+  {
+    if (LazyModeLacksMmap(p.LazyMode, p.LoadMode))
+      out_.Add(new(ValidationSeverity.Warning, LazyModeWithoutMmap,
+        $"--lazy-mode on требует загрузки с mmap, но --load-mode ({p.LoadMode}) его не даёт (none/mlock/dio): ленивое чтение крупнотензорного эмбеддинг-слоя не включится. Поставь --load-mode mmap (или mmap+mlock), либо убери --lazy-mode on.", "--lazy-mode"));
+  }
+
+  /// <summary>Предикат для LazyModeWithoutMmap. --lazy-mode on (без учёта регистра) + пустой
+  // --load-mode = серверный дефолт (auto) = mmap, предупреждения нет; иначе, если --load-mode
+  // не содержит "mmap" (none/mlock/dio), mmap нет — предупреждение.</summary>
+  internal static bool LazyModeLacksMmap(string lazyMode, string loadMode)
+  {
+    if (!string.Equals(lazyMode, "on", StringComparison.OrdinalIgnoreCase))
+      return false;
+    if (string.IsNullOrEmpty(loadMode))
+      return false; // серверный дефолт (auto) = mmap
+    return !loadMode.Contains("mmap", StringComparison.OrdinalIgnoreCase);
   }
 
   /// <summary>Серверный допустимый набор значений --load-mode (arg.cpp:2642-2660).</summary>

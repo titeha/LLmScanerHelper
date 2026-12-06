@@ -50,8 +50,8 @@ public class CommandValidationTests
     // Смена контракта (F1→F2): F1 объединил L1 (LoadModeNotAllowed) + L2 (5 правил) + RoPE → 25;
     // F2 добавил id ExternalMtpHeadTypeUnknown (E3: тип головы Unknown) → 26. Отклонение от
     // формулировки task.md «25 id»: все правила F1 легитимны, оба внешних правила (L1 + E3) живут.
-    Assert.Equal(26, CommandValidation.All.Count());
-    Assert.Equal(26, CommandValidation.Catalog.Count);
+    Assert.Equal(27, CommandValidation.All.Count());
+    Assert.Equal(27, CommandValidation.Catalog.Count);
     foreach (string id in CommandValidation.All)
       Assert.True(CommandValidation.Catalog.ContainsKey(id), $"каталог не содержит {id}");
   }
@@ -83,6 +83,7 @@ public class CommandValidationTests
   [InlineData(CommandValidation.RopeScalingNotAllowed, ValidationSeverity.Error)]
   [InlineData(CommandValidation.RopeScaleWithoutCtx, ValidationSeverity.Warning)]
   [InlineData(CommandValidation.RopeScaleWithScalingNone, ValidationSeverity.Warning)]
+  [InlineData(CommandValidation.LazyModeWithoutMmap, ValidationSeverity.Warning)]
   public void Catalog_SeverityMatchesSpecification(string ruleId, ValidationSeverity expected)
     => Assert.Equal(expected, CommandValidation.Catalog[ruleId].Severity);
 
@@ -485,6 +486,52 @@ public class CommandValidationTests
     // "" = нейтральный дефолт (не эмитируется) → валидация не срабатывает.
     var p = new LlamaServerParams { LoadMode = "" };
     Assert.False(Has(Validate(p, Gguf()), CommandValidation.LoadModeNotAllowed));
+  }
+
+  // ==================== 12b. LazyModeWithoutMmap (Warning) ============================
+  // --lazy-mode on требует mmap (common/arg.cpp:2675); при --load-mode без mmap
+  // (none/mlock/dio) ленивое чтение эмбеддинг-слоя не включится.
+
+  [Theory]
+  [InlineData("none")]
+  [InlineData("mlock")]
+  [InlineData("dio")]
+  public void LazyModeWithoutMmap_OnWithNonMmapLoadMode_FiresWarning(string loadMode)
+  {
+    var p = new LlamaServerParams { LazyMode = "on", LoadMode = loadMode };
+    var m = Find(Validate(p, Gguf()), CommandValidation.LazyModeWithoutMmap);
+
+    Assert.NotNull(m);
+    Assert.Equal(ValidationSeverity.Warning, m!.Severity);
+    Assert.Equal("--lazy-mode", m.Parameter);
+  }
+
+  [Theory]
+  [InlineData("")] // серверный дефолт (auto) = mmap → предупреждения нет
+  [InlineData("mmap")]
+  [InlineData("mmap+mlock")]
+  public void LazyModeWithoutMmap_OnWithMmapLoadMode_NoFinding(string loadMode)
+  {
+    var p = new LlamaServerParams { LazyMode = "on", LoadMode = loadMode };
+    Assert.False(Has(Validate(p, Gguf()), CommandValidation.LazyModeWithoutMmap));
+  }
+
+  [Fact]
+  public void LazyModeWithoutMmap_OffWithNonMmapLoadMode_NoFinding()
+  {
+    var p = new LlamaServerParams { LazyMode = "off", LoadMode = "none" };
+    Assert.False(Has(Validate(p, Gguf()), CommandValidation.LazyModeWithoutMmap));
+  }
+
+  [Fact]
+  public void LazyModeLacksMmap_Predicate_Direct()
+  {
+    Assert.True(CommandValidation.LazyModeLacksMmap("on", "none"));
+    Assert.True(CommandValidation.LazyModeLacksMmap("ON", "dio")); // без учёта регистра
+    Assert.False(CommandValidation.LazyModeLacksMmap("on", ""));   // дефолт = mmap
+    Assert.False(CommandValidation.LazyModeLacksMmap("on", "mmap"));
+    Assert.False(CommandValidation.LazyModeLacksMmap("off", "none"));
+    Assert.False(CommandValidation.LazyModeLacksMmap("auto", "none")); // не «on»
   }
 
   // ==================== 10. MtpWithoutMtp (Warning) ====================================
