@@ -131,7 +131,7 @@ dotnet build -c Release UI/LlmScanHelper.UI.Linux -r linux-x64 --self-contained 
   `-c`, а сервер сам считает общий пул как `n_parallel × per_slot` (см. ниже).
 - **Из модели** — `-c` не задан (`0 = loaded from model`); размер берётся из обучения модели.
 
-**Политика эмиссии флагов по режиму** (llama.cpp 0.9.0):
+**Политика эмиссии флагов по режиму** (llama.cpp 1.0.0):
 
 | Режим | `-c` (`--ctx-size`) | `--kv-unified-per-slot` |
 |---|---|---|

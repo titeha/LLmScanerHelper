@@ -27,6 +27,50 @@ public class BuildCommandTests
       HasChatTemplate = hasChatTemplate,
     };
 
+  // ==================== F6 s4: интеграционный baseline-тест (OLD reference) ====================
+  // Точная строка нейтрального состояния (все новые поля v6 в дефолте) совпадает с командой
+  // до F3. Зафиксируем её как OLD reference — страховка от регрессии: любое случайное
+  // добавление/удаление/перестановка флага в нейтральном состоянии ломает Equal.
+
+  private const string NeutralCommandReference =
+      @"llama-server -m ""W:\LLStudio\Models\test\model.gguf"" --no-jinja --device CUDA0,CUDA1 " +
+      @"--split-mode layer --fit on --fit-target 2048,2048 -c 32768 " +
+      @"--cache-type-k q8_0 --cache-type-v q8_0 -b 2048 -ub 512 -np 1 " +
+      @"--host 127.0.0.1 --port 12345 -fa auto --timeout 7200 " +
+      @"--sse-ping-interval 15 --cache-prompt --perf";
+
+  [Fact]
+  public void Neutral_State_Matches_Old_Reference_BaselineUnchanged()
+  {
+    // Нейтральное состояние (все новые поля v6 в дефолте) даёт в точности ту же строку, что и до F3.
+    var gguf = Gguf();
+    var p = new LlamaServerParams();
+    string cmd = LlamaServerCommandBuilder.Build(p, gguf, ModelPath);
+
+    Assert.Equal(NeutralCommandReference, cmd);
+  }
+
+  [Fact]
+  public void Flag_On_Differs_From_Old_Reference()
+  {
+    // Анти-расслабление: при включённом новое поле строка должна отличаться от OLD reference
+    // и содержать новый флаг. Иначе тест «проходит вхолостую» и не ловит регрессию.
+    var gguf = Gguf();
+    var p = new LlamaServerParams
+    {
+      MtpChecked = true,
+      SelectedExternalMtpHead = new ExternalMtpHead
+      {
+        Path = @"W:\Models\test\head-mtp.gguf",
+        Kind = ExternalMtpHeadKind.Mtp,
+      },
+    };
+    string cmd = LlamaServerCommandBuilder.Build(p, gguf, ModelPath);
+
+    Assert.NotEqual(NeutralCommandReference, cmd);
+    Assert.Contains("--spec-type draft-mtp", cmd);
+  }
+
   // ==================== Структура команды (не reasoning) ====================
 
   [Fact]
