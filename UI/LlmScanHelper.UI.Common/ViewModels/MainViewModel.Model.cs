@@ -678,10 +678,18 @@ namespace LlmScanHelper.ViewModels
       return sb.ToString();
     }
 
-    // Дефолт llama.cpp — 1e7; показываем его в компактной нотации (absent или = дефолту).
+    // Дефолт llama.cpp — freq_base 1e7. m-9: различаем «нет в GGUF» (v≈0) и «явно равно дефолту»
+    // (v≈1e7) — сравнение double с допуском, иначе `1e7` и `0` смешивались бы в одно и то же «1e7».
     private static string FormatRopeFreqBase(double v)
     {
-      return v == 0 || v == 1e7 ? "1e7" : v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+      const double Default = 1e7;
+      const double AbsentTolerance = 1e-6;        // v≈0 → ключ absent
+      const double DefaultTolerance = Default * 1e-6; // ±10 на 1e7 (float32→double шум)
+      if (Math.Abs(v) <= AbsentTolerance)
+        return "нет в GGUF (→1e7)"; // ключ absent → серверный дефолт 1e7
+      if (Math.Abs(v - Default) <= DefaultTolerance)
+        return "1e7";               // явно равно дефолту llama.cpp
+      return v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
     }
 
     // Строка MTP в инфо: да/нет + тип и число доп. токенов, если удалось распознать.

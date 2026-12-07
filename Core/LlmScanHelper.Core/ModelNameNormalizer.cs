@@ -102,8 +102,8 @@ namespace LlmScanHelper.Models
       return s.Trim(EdgeTrim);
     }
 
-    // Match = равенство или одно имя — префикс другого на границе -/..
-    // Prefix = длина общего префикса (для ранжирования).
+    // Match = равенство или одно имя — префикс другого на границе -/./_/пробел
+    // (с учётом регистра); Prefix = длина общего префикса (для ранжирования).
     private static (bool Match, int Prefix) MatchScore(string head, string model)
     {
       var prefix = CommonPrefixLength(head, model);
@@ -113,22 +113,23 @@ namespace LlmScanHelper.Models
       return (match, prefix);
     }
 
-    // Является ли `prefix` префиксом `whole` с разделителем (-/.) на границе
-    // (или полным равенством).
+    // Является ли `prefix` префиксом `whole` с разделителем (-/./_/пробел) на границе
+    // (или полным равенством). Сравнение с учётом регистра.
     private static bool IsPrefixBoundary(string prefix, string whole)
     {
       if (whole.Length < prefix.Length) return false;
-      if (!whole.StartsWith(prefix, StringComparison.Ordinal)) return false;
+      if (!whole.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return false;
       if (whole.Length == prefix.Length) return true;
       var c = whole[prefix.Length];
-      return c == '-' || c == '.';
+      return c == '-' || c == '.' || c == '_' || c == ' ';
     }
 
+    // Длина общего префикса с учётом регистра (OrdinalIgnoreCase).
     private static int CommonPrefixLength(string a, string b)
     {
       var n = Math.Min(a.Length, b.Length);
       var i = 0;
-      while (i < n && a[i] == b[i]) i++;
+      while (i < n && char.ToLowerInvariant(a[i]) == char.ToLowerInvariant(b[i])) i++;
       return i;
     }
   }

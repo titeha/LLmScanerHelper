@@ -108,5 +108,68 @@ namespace LlmScanHelper.Tests
     {
       Assert.Equal("", ModelNameNormalizer.NormalizeHead(input));
     }
+
+    // ── m-5: OrdinalIgnoreCase + границы -/./_/пробел ──
+
+    [Fact]
+    public void RankCandidates_CaseInsensitive_MatchAcrossCase()
+    {
+      const string head = "Ornith-1.5.gguf"; // → Ornith-1.5
+
+      var result = ModelNameNormalizer.RankCandidates(head, new[]
+      {
+        "OtherModel.gguf",        // не совпадает, 0-го порядка
+        "ornith-1.5-9B.gguf",     // совпадение с другим регистром
+      });
+
+      // С учётом регистра «ornith-1.5» совпадает с головой → выше не-совпадения.
+      Assert.Equal("ornith-1.5-9B.gguf", result.First());
+    }
+
+    [Fact]
+    public void RankCandidates_UnderscoreBoundary_IsMatch()
+    {
+      const string head = "Foo-1.0.gguf"; // → Foo-1.0
+
+      var result = ModelNameNormalizer.RankCandidates(head, new[]
+      {
+        "Decoy.gguf",          // не совпадает
+        "Foo-1.0_9B.gguf",     // совпадение на границе `_`
+      });
+
+      // `_` — граница → «похожая» выше не-совпадения.
+      Assert.Equal("Foo-1.0_9B.gguf", result.First());
+    }
+
+    [Fact]
+    public void RankCandidates_SpaceBoundary_IsMatch()
+    {
+      const string head = "Foo-1.0.gguf"; // → Foo-1.0
+
+      var result = ModelNameNormalizer.RankCandidates(head, new[]
+      {
+        "Decoy.gguf",        // не совпадает
+        "Foo-1.0 9B.gguf",   // совпадение на границе «пробел»
+      });
+
+      Assert.Equal("Foo-1.0 9B.gguf", result.First());
+    }
+
+    [Fact]
+    public void RankCandidates_Ornith1p50_IsNotMatch_Ornith1p5()
+    {
+      // m-5: после общего префикса «Ornith-1.5» идёт цифра «0», это НЕ граница.
+      // «Ornith-1» — совпадение на границе «.»; «Ornith-1.50» — не совпадение.
+      const string head = "Ornith-1.5.gguf"; // → Ornith-1.5
+
+      var result = ModelNameNormalizer.RankCandidates(head, new[]
+      {
+        "Ornith-1.50.gguf", // НЕ совпадение (после — цифра)
+        "Ornith-1.gguf",    // совпадение на границе «.»
+      });
+
+      Assert.Equal("Ornith-1.gguf", result.First()); // совпадение выше
+      Assert.Equal("Ornith-1.50.gguf", result.Last()); // не-совпадение
+    }
   }
 }

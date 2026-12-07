@@ -18,8 +18,9 @@ public class MainViewModelRopeInfoTests
         var vm = TestVm.New();
         vm.RefreshModelInfoForTest(new GgufInfo { Arch = "qwen35", BlockCount = 32, ContextLength = 262144 }, "m.gguf");
 
+        // m-9: freq_base absent (0) ≠ явно 1e7 → показываем «нет в GGUF (→1e7)».
         Assert.Equal(
-          "RoPE: scaling=нет в GGUF (→linear), orig_ctx=262144, freq_base=1e7",
+          "RoPE: scaling=нет в GGUF (→linear), orig_ctx=262144, freq_base=нет в GGUF (→1e7)",
           vm.InfoRope);
     }
 
@@ -51,5 +52,36 @@ public class MainViewModelRopeInfoTests
         Assert.Equal(
           "RoPE: scaling=нет в GGUF (→linear), orig_ctx=262144, freq_base=1e7",
           vm.InfoRope);
+    }
+
+    // ── m-9: «нет в GGUF (→1e7)» ≠ «явно равно дефолту (1e7)», допуск для double ──
+
+    [Fact]
+    public void FormatRopeFreqBase_AbsentVsDefault_Different()
+    {
+        // Absent (0) и явный дефолт (1e7) дают разные строки.
+        var absentVm = TestVm.New();
+        absentVm.RefreshModelInfoForTest(new GgufInfo { Arch = "qwen35", BlockCount = 1, ContextLength = 4096 }, "m.gguf");
+        Assert.EndsWith("freq_base=нет в GGUF (→1e7)", absentVm.InfoRope);
+
+        var defaultVm = TestVm.New();
+        defaultVm.RefreshModelInfoForTest(new GgufInfo { Arch = "qwen35", BlockCount = 1, ContextLength = 4096, RopeFreqBase = 1e7 }, "m.gguf");
+        // freq_base=1e7, но не «нет в GGUF (→1e7)» — различие гарантировано.
+        Assert.EndsWith("freq_base=1e7", defaultVm.InfoRope);
+        Assert.DoesNotContain("freq_base=нет в GGUF", defaultVm.InfoRope);
+    }
+
+    [Theory]
+    [InlineData(1e7, "1e7")]
+    [InlineData(10000000.0001, "1e7")] // в пределах допуска → дефолт
+    [InlineData(9999999.9999, "1e7")]  // в пределах допуска → дефолт
+    [InlineData(400, "400")]
+    [InlineData(2.5, "2.5")]
+    public void FormatRopeFreqBase_Tolerance_AndValues(double v, string expected)
+    {
+        var vm = TestVm.New();
+        vm.RefreshModelInfoForTest(new GgufInfo { Arch = "qwen35", BlockCount = 1, ContextLength = 4096, RopeFreqBase = v }, "m.gguf");
+        // freq_base — последний токен строки, поэтому проверяем окончание.
+        Assert.EndsWith($"freq_base={expected}", vm.InfoRope);
     }
 }
