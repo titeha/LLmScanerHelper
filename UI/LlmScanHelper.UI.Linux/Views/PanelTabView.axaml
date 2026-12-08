@@ -739,7 +739,7 @@
                     </StackPanel>
                   </Expander>
 
-                  <Expander Header="Instrument (--jinja)" IsExpanded="True" Margin="0,6,0,0">
+                  <Expander Header="Инструменты (--jinja)" IsExpanded="True" Margin="0,6,0,0">
                     <StackPanel Orientation="Horizontal">
                       <CheckBox Content="--jinja (родной chat-шаблон)"
                                 IsChecked="{Binding JinjaChecked}"
@@ -755,7 +755,7 @@
               </HeaderedContentControl>
 
               <!-- Multimodal: mmproj-файл -->
-              <HeaderedContentControl Header="Multimodal (--mmproj)">
+              <HeaderedContentControl Header="Мультимодальность (--mmproj)">
                 <StackPanel Margin="0,3,0,0">
                   <StackPanel Orientation="Horizontal">
                     <CheckBox Content="Включить multimodal"
@@ -842,7 +842,7 @@
               </HeaderedContentControl>
 
               <!-- Presets -->
-              <HeaderedContentControl Header="Presets">
+              <HeaderedContentControl Header="Пресеты">
                 <StackPanel Margin="0,3,0,0">
                   <WrapPanel>
                     <Button Content="Только вычислительная — новая модель"
@@ -921,19 +921,19 @@
                   <TextBlock Grid.Row="5" Grid.Column="0" Text="MTP:" FontWeight="SemiBold" ToolTip.Tip="{x:Static t:ToolTips.MtpInfoRow}" />
                   <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding InfoMtp}" TextWrapping="Wrap" ToolTip.Tip="{x:Static t:ToolTips.MtpInfoRow}" />
 
-                  <TextBlock Grid.Row="6" Grid.Column="0" Text="Multimodal:" FontWeight="SemiBold" ToolTip.Tip="{x:Static t:ToolTips.MultimodalRow}" />
+                  <TextBlock Grid.Row="6" Grid.Column="0" Text="Мультимодальность:" FontWeight="SemiBold" ToolTip.Tip="{x:Static t:ToolTips.MultimodalRow}" />
                   <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding InfoMultimodal}" ToolTip.Tip="{x:Static t:ToolTips.MultimodalRow}" />
 
                   <TextBlock Grid.Row="7" Grid.Column="0" Text="Рассуждения:" FontWeight="SemiBold" ToolTip.Tip="{x:Static t:ToolTips.ReasoningRow}" />
                   <TextBlock Grid.Row="7" Grid.Column="1" Text="{Binding InfoReasoning}" ToolTip.Tip="{x:Static t:ToolTips.ReasoningRow}" />
 
-                  <TextBlock Grid.Row="8" Grid.Column="0" Text="Instrument:" FontWeight="SemiBold" ToolTip.Tip="{Binding InfoToolsTooltip}" />
+                  <TextBlock Grid.Row="8" Grid.Column="0" Text="Инструменты:" FontWeight="SemiBold" ToolTip.Tip="{Binding InfoToolsTooltip}" />
                   <TextBlock Grid.Row="8" Grid.Column="1" Text="{Binding InfoTools}" ToolTip.Tip="{Binding InfoToolsTooltip}" />
 
                   <TextBlock Grid.Row="9" Grid.Column="0" Text="Файл:" FontWeight="SemiBold" />
                   <TextBlock Grid.Row="9" Grid.Column="1" Text="{Binding InfoFileName}" />
 
-                  <TextBlock Grid.Row="10" Grid.Column="0" Text="Кантование:" FontWeight="SemiBold" ToolTip.Tip="{x:Static t:ToolTips.QuantizationRow}" />
+                  <TextBlock Grid.Row="10" Grid.Column="0" Text="Квантование:" FontWeight="SemiBold" ToolTip.Tip="{x:Static t:ToolTips.QuantizationRow}" />
                   <TextBlock Grid.Row="10" Grid.Column="1" Text="{Binding InfoQuantization}" ToolTip.Tip="{Binding InfoQuantizationTooltip}" />
 
                   <TextBlock Grid.Row="11" Grid.Column="0" Text="Файлы шарда:" FontWeight="SemiBold" ToolTip.Tip="{x:Static t:ToolTips.ShardInfoRow}" />

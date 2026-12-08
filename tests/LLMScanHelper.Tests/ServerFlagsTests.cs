@@ -8,7 +8,7 @@ namespace LlmScanHelper.Tests
 {
     /// <summary>
     /// Тесты для ServerFlags: значения констант побайтово совпадают с `llama-server --help`
-    /// (0.4.1-dev / commit b49650adb), а инвариант класса защищает от copy-paste и пробелов.
+    /// (1.0.0 / build 12359 / commit b1b770d90), а инвариант класса защищает от copy-paste и пробелов.
     /// </summary>
     public class ServerFlagsTests
     {

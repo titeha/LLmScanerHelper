@@ -4,7 +4,7 @@ namespace LlmScanHelper.Models.Kv
 {
   /// <summary>
   /// Каталог допустимых типов KV-кэша для -ctk/-ctv и байты на элемент.
-  /// Список значений — побайтово из `llama-server --help`, 0.9.0 / commit cd959bae9
+  /// Список значений — побайтово из `llama-server --help`, 1.0.0 / build 12359 / commit b1b770d90
   /// (9 значений в том же порядке). Размеры элементов не дублируются: они вычисляются из
   /// существующей таблицы <see cref="GgmlTypes"/> как type_size / blck_size.
   /// </summary>
