@@ -108,10 +108,14 @@
                                VerticalAlignment="Center"
                                Margin="0,0,6,0"
                                MinWidth="150" />
+                    <!-- «Общий пул» (-c): активно только в этом режиме. Привязка к вычисляемому
+                         IsTotalPoolMode (на основе ContextMode), а не к SelectedValue комбо-бокса +
+                         EnumToBoolConverter: SelectedValue по Tag не всегда отражает режим (баг),
+                         поэтому опираемся на свойство VM. -->
                     <TextBox Width="90"
                              Text="{Binding Context}"
                              VerticalContentAlignment="Center"
-                             IsEnabled="{Binding ElementName=CtxMode, Path=SelectedValue, Converter={StaticResource CtxCvt}, ConverterParameter={x:Static lsc:ContextMode.TotalPool}}"
+                             IsEnabled="{Binding IsTotalPoolMode}"
                              ToolTip.Tip="{x:Static t:ToolTips.Context}" />
                     <Slider Width="280"
                             Margin="8,0,0,0"
