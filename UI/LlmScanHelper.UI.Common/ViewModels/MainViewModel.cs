@@ -219,8 +219,9 @@ namespace LlmScanHelper.ViewModels
         if (Set(ref _contextMode, value))
         {
           UpdateContextPoolLabel();                 // вычисляемый пул пересчитывается при смене режима
-          // B2: блокировка персот-контролов и подпись режима зависят от режима — оповестим UI.
+          // B2: блокировка контролов и подпись режима зависят от режима — оповестим UI.
           OnPropertyChanged(nameof(IsPerSlotLimitMode));
+          OnPropertyChanged(nameof(IsTotalPoolMode));
           OnPropertyChanged(nameof(PerSlotModeHint));
           SaveSoon();
         }
@@ -230,6 +231,12 @@ namespace LlmScanHelper.ViewModels
     /// <summary>Персот-контролы («лимит на slot») активны только в режиме лимита на слот.
     /// Используется в UI для IsEnabled TextBox и Slider (B2, приёмка §1). Свойство вычисляемое.</summary>
     public bool IsPerSlotLimitMode => _contextMode == ContextMode.PerSlotLimit;
+
+    /// <summary>Поле «общий контекст (-c)» активно только в режиме общего пула.
+    /// Привязка IsEnabled TextBox/Slider в PanelTabView (B2, приёмка §1). Свойство вычисляемое,
+    /// чтобы не зависеть кругового пути SelectedIndex/SelectedValue комбо-бокса (баг ctx-textbox).
+    /// </summary>
+    public bool IsTotalPoolMode => _contextMode == ContextMode.TotalPool;
 
     /// <summary>Подпись режима рядом с «лимит на слот», когда контролы заблокированы (B2, приёмка §2).
     /// В PerSlotLimit — пусто (контролы активны). Текст — в task.md §1.3.</summary>

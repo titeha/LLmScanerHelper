@@ -115,23 +115,16 @@
                     <TextBlock Text="общий контекст (-c):"
                                Style="{StaticResource Lbl}"
                                MinWidth="150" />
+                    <!-- «Общий пул» (-c): активно только в этом режиме. Привязка к вычисляемому
+                         IsTotalPoolMode (на основе ContextMode), а не к SelectedIndex комбо-бокса:
+                         SelectedValue привязан OneWay и не обновляет выбор при смене режима, поэтому
+                         DataTrigger на SelectedIndex мог не срабатывать и поле оставалось заблокированным
+                         (баг). -->
                     <TextBox Width="90"
+                             IsEnabled="{Binding IsTotalPoolMode}"
                              Text="{Binding Context, UpdateSourceTrigger=LostFocus}"
                              VerticalContentAlignment="Center"
-                             ctrl:TextBoxHelpers.CommitOnEnter="True">
-                      <TextBox.Style>
-                        <Style TargetType="TextBox">
-                          <Setter Property="IsEnabled" Value="False" />
-                          <Style.Triggers>
-                            <!-- «Общий пул» — первый элемент режима (SelectedIndex 0). -->
-                            <DataTrigger Binding="{Binding ElementName=CtxMode, Path=SelectedIndex}"
-                                         Value="0">
-                              <Setter Property="IsEnabled" Value="True" />
-                            </DataTrigger>
-                          </Style.Triggers>
-                        </Style>
-                      </TextBox.Style>
-                    </TextBox>
+                             ctrl:TextBoxHelpers.CommitOnEnter="True" />
                     <Slider Width="200"
                             Margin="8,0,0,0"
                             Minimum="1024"
